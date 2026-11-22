@@ -306,6 +306,20 @@ async def retry_facebook_post(round_id: str, user: dict = Depends(production_onl
     return round_detail(updated)
 
 
+@router.get("/public-rounds")
+async def list_public_rounds(status: str = "ALL"):
+    """Unauthenticated bidding history for the public landing page."""
+    status = status.upper()
+    if status == "ALL":
+        filt: dict = {}
+    elif status in ("OPEN", "AWARDED", "CANCELLED"):
+        filt = {"status": status}
+    else:
+        raise api_error(400, "INVALID_STATUS", "Unknown status filter.")
+    cursor = bidding_rounds.find(filt).sort("created_at", -1).limit(200)
+    return [round_summary(r) async for r in cursor]
+
+
 @router.get("/rounds")
 async def list_rounds(status: str = "OPEN", q: Optional[str] = None,
                       user: dict = Depends(can_view)):

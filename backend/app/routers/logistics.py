@@ -241,6 +241,16 @@ async def get_terms(user: dict = Depends(can_view)):
 # Inventory items
 # =====================================================================
 
+@router.get("/public-items")
+async def list_public_items(category: Optional[str] = None):
+    """Unauthenticated catalog of active items that currently have stock."""
+    filt: dict = {"is_active": True, "available_quantity": {"$gt": d128(ZERO)}}
+    if category:
+        filt["category"] = category.upper()
+    cursor = rental_items.find(filt).sort([("category", 1), ("name", 1)])
+    return [item_out(i) async for i in cursor]
+
+
 @router.get("/items")
 async def list_items(active_only: bool = True, category: Optional[str] = None,
                      q: Optional[str] = None, user: dict = Depends(can_view)):

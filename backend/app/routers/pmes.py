@@ -8,12 +8,13 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from ..auth import get_pmes_user
-from ..database import counters, pmes_applications
+from ..database import counters, pmes_applications, pmes_seminars
 from ..helpers import (api_error, log_audit, now, signed_url, upload_image,
                        validate_image_bytes)
-from ..models import (PMES_APPROVED, PMES_REJECTED, PMES_SUBMITTED)
-from ..pmes_schedule import (PMES_VENUE, next_saturdays, schedule_problem,
-                             today_ph)
+from ..models import (PMES_APPROVED, PMES_REJECTED, PMES_SUBMITTED,
+                      SEMINAR_SCHEDULED)
+from ..pmes_schedule import (PMES_VENUE, date_label, next_saturdays,
+                             schedule_problem, seminar_phase, today_ph)
 from ..pricing import PH_TZ
 
 router = APIRouter(prefix="/pmes", tags=["pmes"])
@@ -158,6 +159,25 @@ def tidy(data: dict) -> dict:
 # =====================================================================
 # Endpoints
 # =====================================================================
+
+@router.get("/public-seminars")
+async def public_seminars():
+    """Unauthenticated view of the currently scheduled PMES seminar."""
+    seminar = await pmes_seminars.find_one(
+        {"status": SEMINAR_SCHEDULED, "date": {"$gte": today_ph().isoformat()}},
+        sort=[("date", 1)])
+    if not seminar:
+        return {"seminar": None}
+    day = date.fromisoformat(seminar["date"])
+    return {"seminar": {
+        "id": str(seminar["_id"]),
+        "date": seminar["date"],
+        "label": date_label(day),
+        "venue": seminar.get("venue") or PMES_VENUE,
+        "status": seminar.get("status", SEMINAR_SCHEDULED),
+        "phase": seminar_phase(day, seminar.get("status", SEMINAR_SCHEDULED)),
+    }}
+
 
 @router.get("/schedule-options")
 async def schedule_options(count: int = 12, user: dict = Depends(get_pmes_user)):

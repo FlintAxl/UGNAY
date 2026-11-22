@@ -319,6 +319,23 @@ Future<List<InventoryItem>> listInventoryItems({
   }
 }
 
+/// Public, read-only catalog of items that currently have available stock.
+Future<List<InventoryItem>> listPublicRentalItems({String? category}) async {
+  try {
+    final params = <String, dynamic>{};
+    if (category != null && category.isNotEmpty) params['category'] = category;
+    final res = await dio.get(
+      '/logistics/public-items',
+      queryParameters: params.isEmpty ? null : params,
+    );
+    return (res.data as List)
+        .map((e) => InventoryItem.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  } catch (e) {
+    throw parseError(e);
+  }
+}
+
 Future<InventoryItem> createInventoryItem({
   required String name,
   required String category,

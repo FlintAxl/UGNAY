@@ -306,6 +306,19 @@ Future<List<BiddingRound>> listRounds({String status = 'OPEN', String? q}) async
   }
 }
 
+/// Public, read-only bidding history (no login required).
+Future<List<BiddingRound>> listPublicRounds({String status = 'ALL'}) async {
+  try {
+    final res = await dio.get('/production/public-rounds',
+        queryParameters: {'status': status});
+    return (res.data as List)
+        .map((e) => BiddingRound.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  } catch (e) {
+    throw parseError(e);
+  }
+}
+
 Future<BiddingRound> getRound(String id) async {
   try {
     return _round(await dio.get('/production/rounds/$id'));

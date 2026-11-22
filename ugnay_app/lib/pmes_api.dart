@@ -300,6 +300,34 @@ class PmesScheduleOption {
       );
 }
 
+class PmesScheduledSeminar {
+  final String id;
+  final String date;
+  final String label;
+  final String venue;
+  final String status;
+  final String phase;
+
+  const PmesScheduledSeminar({
+    required this.id,
+    required this.date,
+    required this.label,
+    required this.venue,
+    required this.status,
+    required this.phase,
+  });
+
+  factory PmesScheduledSeminar.fromJson(Map<String, dynamic> j) =>
+      PmesScheduledSeminar(
+        id: _str(j['id']),
+        date: _str(j['date']),
+        label: _str(j['label']),
+        venue: _str(j['venue']),
+        status: _str(j['status']),
+        phase: _str(j['phase']),
+      );
+}
+
 class PmesLoginResult {
   final String token;
   final String email;
@@ -342,6 +370,20 @@ Future<List<PmesScheduleOption>> getPmesScheduleOptions(
     return (res.data as List)
         .map((e) => PmesScheduleOption.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
+  } catch (e) {
+    throw parseError(e);
+  }
+}
+
+/// The currently scheduled PMES seminar, or null when none is scheduled.
+Future<PmesScheduledSeminar?> getPublicPmesSeminar() async {
+  try {
+    final res = await _pmesDio.get('/pmes/public-seminars');
+    final data = Map<String, dynamic>.from(res.data as Map);
+    final raw = data['seminar'];
+    return raw == null
+        ? null
+        : PmesScheduledSeminar.fromJson(Map<String, dynamic>.from(raw as Map));
   } catch (e) {
     throw parseError(e);
   }
