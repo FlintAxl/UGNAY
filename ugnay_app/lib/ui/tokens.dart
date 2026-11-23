@@ -8,11 +8,11 @@ class FinColors {
   static const muted = Color(0xFF6B7280);
   static const faint = Color(0xFF9CA3AF);
   static const border = Color(0xFFEEF0F3);
-  static const page = Colors.white;
+  static const page = Color(0xFFF4F8FF);
 
-  static const blue = Color(0xFF1D4ED8);
-  static const blueSoft = Color(0xFFEEF2FF);
-  static const navy = Color(0xFF0B2A6F);
+  static const blue = Color(0xFF2563EB);
+  static const blueSoft = Color(0xFFEAF3FF);
+  static const navy = Color(0xFF123B75);
   static const gradient = <Color>[navy, blue];
 
   static const success = Color(0xFF16A34A);

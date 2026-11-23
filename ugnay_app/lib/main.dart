@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api_client.dart';
 import 'screens/landing_screen.dart';
+import 'ui/tokens.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
@@ -22,11 +23,74 @@ class UgnayApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: FinColors.blue,
+      primary: FinColors.blue,
+      surface: Colors.white,
+    );
+
     return MaterialApp(
       title: 'Ugnay',
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.green, useMaterial3: true),
+      theme: ThemeData(
+        colorScheme: colorScheme,
+        useMaterial3: true,
+        scaffoldBackgroundColor: FinColors.page,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: FinColors.page,
+          foregroundColor: FinColors.ink,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+        ),
+        chipTheme: ChipThemeData(
+          backgroundColor: Colors.white,
+          selectedColor: FinColors.blueSoft,
+          checkmarkColor: FinColors.blue,
+          side: const BorderSide(color: FinColors.border),
+          shape: const StadiumBorder(),
+          labelStyle: const TextStyle(color: FinColors.ink, fontSize: 13),
+        ),
+        progressIndicatorTheme: const ProgressIndicatorThemeData(
+          color: FinColors.blue,
+        ),
+        checkboxTheme: CheckboxThemeData(
+          fillColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return FinColors.blue;
+            return null;
+          }),
+          side: const BorderSide(color: FinColors.faint, width: 1.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        ),
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return Colors.white;
+            return FinColors.muted;
+          }),
+          trackColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return FinColors.blue;
+            return FinColors.neutralSoft;
+          }),
+          trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return FinColors.blue;
+            return FinColors.border;
+          }),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: FinColors.navy,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
       home: const LandingScreen(),
     );
   }

@@ -62,7 +62,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
     );
     if (source == null) return;
-    final file = await _picker.pickImage(source: source, maxWidth: 1600, imageQuality: 85);
+    final file = await _picker.pickImage(
+      source: source,
+      maxWidth: 1600,
+      imageQuality: 85,
+    );
     if (file == null) return;
     final bytes = await file.readAsBytes();
     if (mounted) setState(() => _idPhoto = bytes);
@@ -83,7 +87,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         title: Text(title),
         content: Text(message),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
         ],
       ),
     );
@@ -93,7 +100,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     if (_idPhoto == null || _facePhoto == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add both your ID photo and your face photo.')),
+        const SnackBar(
+          content: Text('Please add both your ID photo and your face photo.'),
+        ),
       );
       return;
     }
@@ -136,13 +145,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       if (!mounted) return;
       if (applyNow) {
-        final email = result.email.isEmpty ? _email.text.trim().toLowerCase() : result.email;
+        final email = result.email.isEmpty
+            ? _email.text.trim().toLowerCase()
+            : result.email;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
             builder: (_) => result.pmesToken.isEmpty
                 ? PmesLoginScreen(initialEmail: email)
-                : PmesApplicationScreen(pmesToken: result.pmesToken, email: email),
+                : PmesApplicationScreen(
+                    pmesToken: result.pmesToken,
+                    email: email,
+                  ),
           ),
         );
       } else {
@@ -165,28 +179,124 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final theme = Theme.of(context);
     return InkWell(
       onTap: _submitting ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         height: 150,
         width: double.infinity,
         decoration: BoxDecoration(
-          border: Border.all(color: theme.colorScheme.outline),
-          borderRadius: BorderRadius.circular(12),
+          color: const Color(0xFFF8FAFD),
+          border: Border.all(color: const Color(0xFFDFE7F2)),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: bytes == null
             ? Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 36),
+                  Container(
+                    width: 52,
+                    height: 52,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF3FF),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(icon, size: 28, color: const Color(0xFF2563EB)),
+                  ),
                   const SizedBox(height: 8),
-                  Text(label, style: theme.textTheme.titleSmall),
-                  Text(hint, style: theme.textTheme.bodySmall),
+                  Text(
+                    label,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: const Color(0xFF123B75),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF7A8CA7),
+                    ),
+                  ),
                 ],
               )
             : ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.memory(bytes, fit: BoxFit.cover, width: double.infinity),
+                borderRadius: BorderRadius.circular(16),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.memory(bytes, fit: BoxFit.cover),
+                    Align(
+                      alignment: Alignment.bottomRight,
+                      child: Container(
+                        margin: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 16,
+                              color: Color(0xFF2563EB),
+                            ),
+                            SizedBox(width: 5),
+                            Text(
+                              'Added',
+                              style: TextStyle(
+                                color: Color(0xFF123B75),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+      ),
+    );
+  }
+
+  InputDecoration _authInputDecoration({
+    required String label,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon, color: const Color(0xFF7A8CA7)),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: const Color(0xFFF8FAFD),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFDFE7F2)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFDFE7F2)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFD92D20)),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFD92D20), width: 1.5),
       ),
     );
   }
@@ -194,102 +304,193 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Create account')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextFormField(
-                  controller: _name,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Full name', border: OutlineInputBorder()),
-                  validator: (v) => (v == null || v.trim().length < 2) ? 'Enter your full name' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
-                  validator: (v) {
-                    final s = v?.trim() ?? '';
-                    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(s) ? null : 'Enter a valid email';
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Phone number', border: OutlineInputBorder()),
-                  validator: (v) => (v == null || v.trim().length < 7) ? 'Enter a valid phone number' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _address,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Address', border: OutlineInputBorder()),
-                  validator: (v) => (v == null || v.trim().length < 5) ? 'Enter your address' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _password,
-                  obscureText: _obscure,
-                  decoration: InputDecoration(
-                    labelText: 'Password (min 8 characters)',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => setState(() => _obscure = !_obscure),
+      appBar: AppBar(
+        title: const Text('Create account'),
+        backgroundColor: Colors.transparent,
+        foregroundColor: const Color(0xFF123B75),
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+      ),
+      extendBodyBehindAppBar: true,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFEAF3FF), Color(0xFFF8FBFF), Color(0xFFDDEAFF)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: const Color(0xFFE3ECFA)),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x1A4C78B8),
+                        blurRadius: 28,
+                        offset: Offset(0, 14),
+                      ),
+                    ],
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          controller: _name,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: _authInputDecoration(
+                            label: 'Full name',
+                            icon: Icons.person_outline_rounded,
+                          ),
+                          validator: (v) => (v == null || v.trim().length < 2)
+                              ? 'Enter your full name'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _email,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: _authInputDecoration(
+                            label: 'Email',
+                            icon: Icons.mail_outline_rounded,
+                          ),
+                          validator: (v) {
+                            final s = v?.trim() ?? '';
+                            return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                    .hasMatch(s)
+                                ? null
+                                : 'Enter a valid email';
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _phone,
+                          keyboardType: TextInputType.phone,
+                          decoration: _authInputDecoration(
+                            label: 'Phone number',
+                            icon: Icons.phone_outlined,
+                          ),
+                          validator: (v) => (v == null || v.trim().length < 7)
+                              ? 'Enter a valid phone number'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _address,
+                          maxLines: 2,
+                          decoration: _authInputDecoration(
+                            label: 'Address',
+                            icon: Icons.location_on_outlined,
+                          ),
+                          validator: (v) => (v == null || v.trim().length < 5)
+                              ? 'Enter your address'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _password,
+                          obscureText: _obscure,
+                          decoration: _authInputDecoration(
+                            label: 'Password (min 8 characters)',
+                            icon: Icons.lock_outline_rounded,
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                color: const Color(0xFF7A8CA7),
+                              ),
+                              onPressed: () =>
+                                  setState(() => _obscure = !_obscure),
+                            ),
+                          ),
+                          validator: (v) => (v == null || v.length < 8)
+                              ? 'At least 8 characters'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _confirm,
+                          obscureText: _obscure,
+                          decoration: _authInputDecoration(
+                            label: 'Confirm password',
+                            icon: Icons.lock_reset_rounded,
+                          ),
+                          validator: (v) => v != _password.text
+                              ? 'Passwords do not match'
+                              : null,
+                        ),
+                        const SizedBox(height: 20),
+                        _photoTile(
+                          label: 'Valid ID photo',
+                          hint: 'Tap to take or choose a photo',
+                          icon: Icons.badge_outlined,
+                          bytes: _idPhoto,
+                          onTap: _pickIdPhoto,
+                        ),
+                        const SizedBox(height: 12),
+                        _photoTile(
+                          label: 'Face photo',
+                          hint: 'Tap to capture your face (used for login)',
+                          icon: Icons.face,
+                          bytes: _facePhoto,
+                          onTap: _captureFace,
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          height: 52,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF2563EB),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              elevation: 0,
+                            ),
+                            onPressed: _submitting ? null : _submit,
+                            child: _submitting
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Submit registration',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        if (_submitting)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 12),
+                            child: Text(
+                              'Checking your photo. This can take a few seconds.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Color(0xFF64748B)),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  validator: (v) => (v == null || v.length < 8) ? 'At least 8 characters' : null,
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _confirm,
-                  obscureText: _obscure,
-                  decoration: const InputDecoration(labelText: 'Confirm password', border: OutlineInputBorder()),
-                  validator: (v) => v != _password.text ? 'Passwords do not match' : null,
-                ),
-                const SizedBox(height: 20),
-                _photoTile(
-                  label: 'Valid ID photo',
-                  hint: 'Tap to take or choose a photo',
-                  icon: Icons.badge_outlined,
-                  bytes: _idPhoto,
-                  onTap: _pickIdPhoto,
-                ),
-                const SizedBox(height: 12),
-                _photoTile(
-                  label: 'Face photo',
-                  hint: 'Tap to capture your face (used for login)',
-                  icon: Icons.face,
-                  bytes: _facePhoto,
-                  onTap: _captureFace,
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Submit registration'),
-                ),
-                if (_submitting)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text(
-                      'Checking your photo. This can take a few seconds.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
