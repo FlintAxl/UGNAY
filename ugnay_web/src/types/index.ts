@@ -1,0 +1,157 @@
+export type Role =
+  | 'admin'
+  | 'member'
+  | 'logistics'
+  | 'production'
+  | 'marketing'
+  | 'microfinance'
+  | 'savings'
+  | 'UNASSIGNED';
+
+export type MembershipType = 'ASSOCIATE' | 'FULLY_PLEDGED';
+
+export type AccountStatus = 'PENDING' | 'ACTIVE' | 'REJECTED' | 'SUSPENDED';
+
+export type PmesStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  membership_type?: MembershipType | null;
+  status: AccountStatus;
+}
+
+export interface ApplicantSummary {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  status: AccountStatus;
+  role: Role;
+  membership_type?: MembershipType | null;
+  created_at: string;
+}
+
+export interface ApplicantDetail extends ApplicantSummary {
+  address: string;
+  id_photo_url?: string | null;
+  face_photo_url?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  rejection_reason?: string | null;
+}
+
+export interface PmesApplicationSummary {
+  id: string;
+  reference_no?: string | null;
+  email: string;
+  full_name?: string | null;
+  schedule_date?: string | null;
+  status: PmesStatus;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface PmesApplicantAccount {
+  id: string;
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  status: AccountStatus;
+  role: Role;
+  membership_type?: MembershipType | null;
+  id_photo_url?: string | null;
+  face_photo_url?: string | null;
+}
+
+export interface PmesApplicationDetail {
+  id: string;
+  user_id?: string;
+  reference_no?: string;
+  first_name: string;
+  middle_name?: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  address: string;
+  birth_date?: string;
+  gender?: string;
+  civil_status?: string;
+  occupation?: string;
+  employer?: string;
+  monthly_income?: string;
+  schedule_date: string;
+  status: PmesStatus;
+  signature_url?: string;
+  created_at: string;
+  updated_at: string;
+  rejection_reason?: string | null;
+  applicant?: PmesApplicantAccount | null;
+}
+
+export interface PmesPreferenceApplicant {
+  application_id: string;
+  reference_no?: string | null;
+  user_id?: string | null;
+  full_name: string;
+  email: string;
+  phone: string;
+  status: string;
+}
+
+export interface PmesPreferenceDate {
+  date: string;
+  label: string;
+  count: number;
+  is_past: boolean;
+  is_most_preferred: boolean;
+  applicants: PmesPreferenceApplicant[];
+}
+
+export interface PmesSeminarSummary {
+  id: string;
+  date: string;
+  label: string;
+  venue: string;
+  status: string;
+  phase: 'UPCOMING' | 'PAST' | 'CANCELLED' | string;
+  attending: number;
+  not_attending: number;
+  no_response: number;
+  total: number;
+  can_respond: boolean;
+  created_at?: string | null;
+}
+
+export interface SeminarParticipant {
+  user_id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  responded_at?: string | null;
+}
+
+export interface SeminarTotals {
+  attending: number;
+  not_attending: number;
+  no_response: number;
+  total: number;
+}
+
+export interface SeminarAttendance {
+  seminar: PmesSeminarSummary;
+  totals: SeminarTotals;
+  attending: SeminarParticipant[];
+  not_attending: SeminarParticipant[];
+  no_response: SeminarParticipant[];
+}
+
+export interface DashboardCounts {
+  pending?: number | null;
+  active?: number | null;
+  rejected?: number | null;
+  pmes?: number | null;
+  seminars?: number | null;
+}

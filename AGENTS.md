@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Monorepo with three independently run services (Windows / PowerShell): `backend/`
-(FastAPI + MongoDB), `face-service/` (FastAPI + InsightFace), `ugnay_app/` (Flutter).
+Monorepo with four independently run services (Windows / PowerShell): `backend/`
+(FastAPI + MongoDB), `face-service/` (FastAPI + InsightFace), `ugnay_app/` (Flutter),
+and `ugnay_web/` (React + TypeScript + Vite + Tailwind CSS).
 No CI, no backend linter/formatter, no Flutter tests. `docs/` is empty.
 
 ## Commands
@@ -12,6 +13,7 @@ Each Python service has its own `.venv` (git-ignored). Activate from inside the 
 Run from the service directory (CWD matters: backend loads `.env` from CWD):
 - Backend: `cd backend` -> `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000`
 - Face service: `cd face-service` -> `uvicorn main:app --reload --host 0.0.0.0 --port 8001`
+- Web (admin portal): `cd ugnay_web` -> `npm install` -> `npm run dev` (proxies `/api` to `localhost:8000`)
 - Backend tests (from `backend/`): `python -m pytest -q`
   Single file: `python -m pytest -q tests\test_ginger.py`
 - Seeds (from `backend/`): `python seed_admin.py` (interactive, needs face service running),
