@@ -8,6 +8,7 @@ import {
   Users,
   GraduationCap,
   CalendarDays,
+  Megaphone,
   LogOut,
 } from 'lucide-react';
 
@@ -19,6 +20,7 @@ export const AdminLayout: React.FC = () => {
     { to: '/admin/applicants', label: 'Applicants & Members', icon: Users, end: false },
     { to: '/admin/pmes', label: 'PMES Applications', icon: GraduationCap, end: false },
     { to: '/admin/seminars', label: 'Seminars', icon: CalendarDays, end: false },
+    { to: '/admin/announcements', label: 'Announcements', icon: Megaphone, end: false },
   ];
 
   return (

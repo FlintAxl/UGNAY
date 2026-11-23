@@ -148,10 +148,24 @@ export interface SeminarAttendance {
   no_response: SeminarParticipant[];
 }
 
+export type AnnouncementStatus = 'ACTIVE' | 'EXPIRED';
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  expires_at?: string | null;
+  status: AnnouncementStatus;
+  created_by_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DashboardCounts {
   pending?: number | null;
   active?: number | null;
   rejected?: number | null;
   pmes?: number | null;
   seminars?: number | null;
+  announcements?: number | null;
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
@@ -21,6 +23,10 @@ class LogisticsDashboardScreen extends StatefulWidget {
 
 class _LogisticsDashboardScreenState extends State<LogisticsDashboardScreen> {
   late Future<LogisticsSummary> _summaryFuture;
+  int _tabIndex = 0;
+
+  final _rentalsKey = GlobalKey<_RentalsTabState>();
+  final _inventoryKey = GlobalKey<_InventoryTabState>();
 
   @override
   void initState() {
@@ -34,175 +40,483 @@ class _LogisticsDashboardScreenState extends State<LogisticsDashboardScreen> {
     });
   }
 
+  void _refreshAll() {
+    _reloadSummary();
+    if (_tabIndex == 0) {
+      _rentalsKey.currentState?.reload();
+    } else {
+      _inventoryKey.currentState?.reload();
+    }
+  }
+
+  void _jumpToRentals(String status) {
+    setState(() => _tabIndex = 0);
+    _rentalsKey.currentState?.selectStatus(status);
+  }
+
+  void _jumpToInventory() {
+    setState(() => _tabIndex = 1);
+    _inventoryKey.currentState?.selectCategory(null);
+  }
+
+  Future<void> _openCreateRental() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateRentalScreen()),
+    );
+    if (!mounted) return;
+    _reloadSummary();
+    _rentalsKey.currentState?.reload();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: FinColors.page,
-        bottomNavigationBar: const AppFooter(current: AppFooterTab.dashboard),
-        body: Column(
+    final onRentalsTab = _tabIndex == 0;
+    return Scaffold(
+      backgroundColor: FinColors.page,
+      bottomNavigationBar: const AppFooter(current: AppFooterTab.dashboard),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: FinColors.blue,
+        foregroundColor: Colors.white,
+        shape: const StadiumBorder(),
+        onPressed: onRentalsTab
+            ? _openCreateRental
+            : () => _inventoryKey.currentState?.openAddItemDialog(),
+        icon: Icon(
+          onRentalsTab ? Icons.add : Icons.add_box_outlined,
+          size: 18,
+        ),
+        label: Text(
+          onRentalsTab ? 'New rental' : 'New item',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
           children: [
-            FinAppBar(
-              title: 'Logistics',
-              subtitle: 'Signed in as ${widget.fullName}',
-              actions: [
-                IconButton(
-                  tooltip: 'Refresh',
-                  icon: const Icon(Icons.refresh, color: FinColors.ink),
-                  onPressed: _reloadSummary,
-                ),
-                IconButton(
-                  tooltip: 'Log out',
-                  icon: const Icon(Icons.logout, color: FinColors.ink),
-                  onPressed: () => logout(context),
-                ),
-              ],
-              bottom: const TabBar(
-                indicatorColor: FinColors.blue,
-                labelColor: FinColors.blue,
-                unselectedLabelColor: FinColors.muted,
-                dividerColor: FinColors.border,
-                tabs: [
-                  Tab(icon: Icon(Icons.receipt_long), text: 'Rentals'),
-                  Tab(
-                    icon: Icon(Icons.inventory_2_outlined),
-                    text: 'Inventory',
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                FinSpace.x16,
+                FinSpace.x8,
+                FinSpace.x16,
+                0,
+              ),
+              child: FutureBuilder<LogisticsSummary>(
+                future: _summaryFuture,
+                builder: (context, snapshot) {
+                  return _LogisticsHeroCard(
+                    fullName: widget.fullName,
+                    summary: snapshot.data,
+                    loading: snapshot.connectionState != ConnectionState.done,
+                    onRefresh: _refreshAll,
+                    onLogout: () => logout(context),
+                    onTapOut: () => _jumpToRentals('OUT'),
+                    onTapOverdue: () => _jumpToRentals('OVERDUE'),
+                    onTapUnpaid: () => _jumpToRentals('UNPAID'),
+                    onTapDrafts: () => _jumpToRentals('DRAFT'),
+                    onTapItems: _jumpToInventory,
+                  );
+                },
               ),
             ),
-            // Top Summary Bar
-            FutureBuilder<LogisticsSummary>(
-              future: _summaryFuture,
-              builder: (context, snapshot) {
-                if (snapshot.hasData) {
-                  final s = snapshot.data!;
-                  return Container(
-                    margin: const EdgeInsets.fromLTRB(
-                      FinSpace.x16,
-                      FinSpace.x8,
-                      FinSpace.x16,
-                      FinSpace.x8,
-                    ),
-                    padding: const EdgeInsets.all(FinSpace.x8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(FinRadius.group),
-                      border: Border.all(color: FinColors.border),
-                    ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _summaryChip(
-                            'Active Out',
-                            s.out,
-                            bg: FinColors.blueSoft,
-                            fg: FinColors.blue,
-                          ),
-                          const SizedBox(width: 8),
-                          _summaryChip(
-                            'Overdue',
-                            s.overdue,
-                            bg: s.overdue > 0
-                                ? FinColors.dangerSoft
-                                : FinColors.neutralSoft,
-                            fg: s.overdue > 0
-                                ? FinColors.danger
-                                : FinColors.muted,
-                          ),
-                          const SizedBox(width: 8),
-                          _summaryChip(
-                            'Unpaid Returned',
-                            s.unpaidReturned,
-                            bg: s.unpaidReturned > 0
-                                ? FinColors.dangerSoft
-                                : FinColors.neutralSoft,
-                            fg: s.unpaidReturned > 0
-                                ? FinColors.danger
-                                : FinColors.muted,
-                          ),
-                          const SizedBox(width: 8),
-                          _summaryChip(
-                            'Drafts',
-                            s.drafts,
-                            bg: FinColors.neutralSoft,
-                            fg: FinColors.muted,
-                          ),
-                          const SizedBox(width: 8),
-                          _summaryChip(
-                            'Active Items',
-                            s.activeItems,
-                            bg: FinColors.successSoft,
-                            fg: FinColors.success,
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                FinSpace.x16,
+                FinSpace.x8,
+                FinSpace.x16,
+                FinSpace.x4,
+              ),
+              child: FinSegmentedToggle<int>(
+                compact: true,
+                options: const [
+                  (
+                    value: 0,
+                    label: 'Rentals',
+                    icon: Icons.receipt_long_outlined,
+                  ),
+                  (
+                    value: 1,
+                    label: 'Inventory',
+                    icon: Icons.inventory_2_outlined,
+                  ),
+                ],
+                selected: _tabIndex,
+                onSelected: (index) => setState(() => _tabIndex = index),
+              ),
             ),
-            // Tab Contents
             Expanded(
-              child: TabBarView(
+              child: IndexedStack(
+                index: _tabIndex,
                 children: [
-                  _RentalsTab(onRentalUpdated: _reloadSummary),
-                  const _InventoryTab(),
+                  _RentalsTab(
+                    key: _rentalsKey,
+                    onRentalUpdated: _reloadSummary,
+                    onCreateRental: _openCreateRental,
+                  ),
+                  _InventoryTab(
+                    key: _inventoryKey,
+                    onChanged: _reloadSummary,
+                  ),
                 ],
               ),
             ),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: FinColors.blue,
-          foregroundColor: Colors.white,
-          shape: const StadiumBorder(),
-          onPressed: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CreateRentalScreen()),
-            );
-            _reloadSummary();
-          },
-          icon: const Icon(Icons.add),
-          label: const Text(
-            'New Rental',
-            style: TextStyle(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _LogisticsHeroCard extends StatelessWidget {
+  final String fullName;
+  final LogisticsSummary? summary;
+  final bool loading;
+  final VoidCallback onRefresh;
+  final VoidCallback onLogout;
+  final VoidCallback onTapOut;
+  final VoidCallback onTapOverdue;
+  final VoidCallback onTapUnpaid;
+  final VoidCallback onTapDrafts;
+  final VoidCallback onTapItems;
+
+  const _LogisticsHeroCard({
+    required this.fullName,
+    required this.summary,
+    required this.loading,
+    required this.onRefresh,
+    required this.onLogout,
+    required this.onTapOut,
+    required this.onTapOverdue,
+    required this.onTapUnpaid,
+    required this.onTapDrafts,
+    required this.onTapItems,
+  });
+
+  String get _firstName {
+    final name = fullName.trim();
+    if (name.isEmpty) return 'Staff';
+    return name.split(RegExp(r'\s+')).first;
+  }
+
+  String get _greeting {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final date = MaterialLocalizations.of(context)
+        .formatMediumDate(DateTime.now())
+        .toUpperCase();
+    final overdueCount = summary?.overdue ?? 0;
+    final unpaidCount = summary?.unpaidReturned ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: FinColors.gradient,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Logistics',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        letterSpacing: -0.3,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$_greeting, $_firstName · $date',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _HeroIconButton(
+                tooltip: 'Refresh',
+                icon: Icons.refresh,
+                onTap: onRefresh,
+              ),
+              const SizedBox(width: 6),
+              _HeroIconButton(
+                tooltip: 'Log out',
+                icon: Icons.logout,
+                onTap: onLogout,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _HeroKpiTile(
+                  icon: Icons.local_shipping_outlined,
+                  label: 'Active Out',
+                  value: summary?.out,
+                  loading: loading,
+                  onTap: onTapOut,
+                ),
+              ),
+              const SizedBox(width: FinSpace.x8),
+              Expanded(
+                child: _HeroKpiTile(
+                  icon: Icons.warning_amber_rounded,
+                  label: 'Overdue',
+                  value: summary?.overdue,
+                  loading: loading,
+                  attentionDot: overdueCount > 0,
+                  onTap: onTapOverdue,
+                ),
+              ),
+              const SizedBox(width: FinSpace.x8),
+              Expanded(
+                child: _HeroKpiTile(
+                  icon: Icons.payments_outlined,
+                  label: 'Unpaid',
+                  value: summary?.unpaidReturned,
+                  loading: loading,
+                  attentionDot: unpaidCount > 0,
+                  onTap: onTapUnpaid,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              _HeroSecondaryPill(
+                icon: Icons.drafts_outlined,
+                label: 'Drafts',
+                value: summary?.drafts,
+                loading: loading,
+                onTap: onTapDrafts,
+              ),
+              const SizedBox(width: FinSpace.x8),
+              _HeroSecondaryPill(
+                icon: Icons.inventory_2_outlined,
+                label: 'Active Items',
+                value: summary?.activeItems,
+                loading: loading,
+                onTap: onTapItems,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroIconButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _HeroIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white24,
+        shape: const CircleBorder(side: BorderSide(color: Colors.white30)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Center(
+              child: Icon(icon, size: 16, color: Colors.white),
+            ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _summaryChip(
-    String label,
-    int count, {
-    required Color bg,
-    required Color fg,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(FinRadius.pill),
-        border: Border.all(color: fg.withValues(alpha: 0.2)),
+class _HeroKpiTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int? value;
+  final bool loading;
+  final bool attentionDot;
+  final VoidCallback onTap;
+
+  const _HeroKpiTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.loading,
+    this.attentionDot = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('$label: ', style: FinText.meta.copyWith(color: fg)),
-          Text(
-            '$count',
-            style: FinText.meta.copyWith(
-              fontWeight: FontWeight.bold,
-              color: fg,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 15, color: Colors.white70),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                  if (attentionDot)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFCA5A5),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              if (loading && value == null)
+                Container(
+                  width: 28,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                )
+              else
+                Text(
+                  value == null ? '—' : '$value',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    height: 1.0,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroSecondaryPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int? value;
+  final bool loading;
+  final VoidCallback onTap;
+
+  const _HeroSecondaryPill({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.loading,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.14),
+      shape: StadiumBorder(
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13, color: Colors.white70),
+              const SizedBox(width: 5),
+              Text(
+                '$label: ',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white70,
+                ),
+              ),
+              if (loading && value == null)
+                Container(
+                  width: 16,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                )
+              else
+                Text(
+                  value == null ? '—' : '$value',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -212,8 +526,13 @@ class _LogisticsDashboardScreenState extends State<LogisticsDashboardScreen> {
 
 class _RentalsTab extends StatefulWidget {
   final VoidCallback onRentalUpdated;
+  final VoidCallback onCreateRental;
 
-  const _RentalsTab({required this.onRentalUpdated});
+  const _RentalsTab({
+    super.key,
+    required this.onRentalUpdated,
+    required this.onCreateRental,
+  });
 
   @override
   State<_RentalsTab> createState() => _RentalsTabState();
@@ -222,202 +541,249 @@ class _RentalsTab extends StatefulWidget {
 class _RentalsTabState extends State<_RentalsTab> {
   String _selectedStatus = 'OUT';
   final _searchController = TextEditingController();
+  Timer? _debounce;
   late Future<List<RentalSummary>> _future;
 
   static const _statusOptions = [
-    {'value': 'OUT', 'label': 'Active Out'},
-    {'value': 'OVERDUE', 'label': 'Overdue'},
-    {'value': 'UNPAID', 'label': 'Unpaid'},
-    {'value': 'DRAFT', 'label': 'Drafts'},
-    {'value': 'RETURNED', 'label': 'Returned'},
-    {'value': 'ALL', 'label': 'All'},
+    (value: 'OUT', label: 'Active Out'),
+    (value: 'OVERDUE', label: 'Overdue'),
+    (value: 'UNPAID', label: 'Unpaid'),
+    (value: 'DRAFT', label: 'Drafts'),
+    (value: 'RETURNED', label: 'Returned'),
+    (value: 'ALL', label: 'All'),
   ];
 
   @override
   void initState() {
     super.initState();
-    _reload();
+    reload();
   }
 
-  void _reload() {
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void reload() {
     setState(() {
-      _future = listRentals(status: _selectedStatus, q: _searchController.text);
+      _future = listRentals(
+        status: _selectedStatus,
+        q: _searchController.text,
+      );
     });
   }
 
-  String _formatDate(String iso) {
-    try {
-      final dt = DateTime.parse(iso).toLocal();
-      return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return iso.length >= 10 ? iso.substring(0, 10) : iso;
-    }
+  void selectStatus(String status) {
+    if (_selectedStatus == status) return;
+    setState(() => _selectedStatus = status);
+    reload();
   }
+
+  void _onSearchChanged(String _) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) reload();
+    });
+  }
+
+  StatusTone _statusTone(String status) => switch (status) {
+        'RELEASED' => StatusTone.info,
+        'RETURNED' => StatusTone.success,
+        'CANCELLED' => StatusTone.danger,
+        _ => StatusTone.neutral,
+      };
+
+  String _statusLabel(String status) => switch (status) {
+        'RELEASED' => 'Released',
+        'RETURNED' => 'Returned',
+        'CANCELLED' => 'Cancelled',
+        'DRAFT' => 'Draft',
+        _ => status,
+      };
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Status Filter Chips
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final opt in _statusOptions)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(opt['label']!),
-                      selected: _selectedStatus == opt['value'],
-                      shape: const StadiumBorder(),
-                      side: const BorderSide(color: FinColors.border),
-                      backgroundColor: Colors.white,
-                      selectedColor: FinColors.blueSoft,
-                      showCheckmark: false,
-                      labelStyle: TextStyle(
-                        fontSize: 13,
-                        fontWeight: _selectedStatus == opt['value']
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: _selectedStatus == opt['value']
-                            ? FinColors.blue
-                            : FinColors.muted,
-                      ),
-                      onSelected: (selected) {
-                        if (selected && _selectedStatus != opt['value']) {
-                          setState(() => _selectedStatus = opt['value']!);
-                          _reload();
-                        }
-                      },
+          padding: const EdgeInsets.fromLTRB(
+            FinSpace.x16,
+            FinSpace.x12,
+            FinSpace.x16,
+            FinSpace.x4,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < _statusOptions.length; i++) ...[
+                    if (i > 0) const SizedBox(width: FinSpace.x8),
+                    FinFilterPill(
+                      label: _statusOptions[i].label,
+                      selected: _selectedStatus == _statusOptions[i].value,
+                      onTap: () => selectStatus(_statusOptions[i].value),
                     ),
-                  ),
-              ],
+                  ],
+                ],
+              ),
             ),
           ),
         ),
-        // Search field
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.fromLTRB(
+            FinSpace.x16,
+            FinSpace.x8,
+            FinSpace.x16,
+            FinSpace.x4,
+          ),
           child: TextField(
             controller: _searchController,
             style: FinText.body,
-            decoration: InputDecoration(
-              hintText: 'Search borrower, member, or rental #',
-              hintStyle: FinText.meta,
-              prefixIcon:
-                  const Icon(Icons.search, size: 20, color: FinColors.blue),
+            decoration: finInputDecoration(
+              hint: 'Search borrower, member, or rental #',
+              icon: Icons.search,
+              fillColor: Colors.white,
+              isDense: true,
+            ).copyWith(
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear,
-                          size: 18, color: FinColors.muted),
+                      icon: const Icon(
+                        Icons.clear,
+                        size: 18,
+                        color: FinColors.muted,
+                      ),
                       onPressed: () {
+                        _debounce?.cancel();
                         _searchController.clear();
-                        _reload();
+                        reload();
                       },
                     )
                   : null,
-              isDense: true,
-              filled: true,
-              fillColor: FinColors.skeleton,
-              contentPadding:
-                  const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(FinRadius.row),
-                borderSide: const BorderSide(color: FinColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(FinRadius.row),
-                borderSide: const BorderSide(color: FinColors.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(FinRadius.row),
-                borderSide: const BorderSide(color: FinColors.blue, width: 1.5),
-              ),
             ),
-            onSubmitted: (_) => _reload(),
+            onChanged: _onSearchChanged,
+            onSubmitted: (_) {
+              _debounce?.cancel();
+              reload();
+            },
           ),
         ),
-        // List of Rentals
         Expanded(
           child: RefreshIndicator(
             color: FinColors.blue,
             onRefresh: () async {
-              _reload();
+              reload();
               widget.onRentalUpdated();
             },
             child: FutureBuilder<List<RentalSummary>>(
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const SkeletonList(rows: 5);
                 }
                 if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            snapshot.error.toString(),
-                            style: FinText.body,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: FinColors.blue,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(FinRadius.row),
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      FinSpace.x16,
+                      FinSpace.x12,
+                      FinSpace.x16,
+                      88,
+                    ),
+                    children: [
+                      EmptyRow(
+                        icon: Icons.cloud_off_outlined,
+                        title: 'Could not load rentals',
+                        subtitle: snapshot.error.toString(),
+                        action: FilledButton.icon(
+                          onPressed: reload,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: FinColors.blue,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                FinRadius.row,
                               ),
                             ),
-                            onPressed: _reload,
-                            child: const Text('Retry'),
                           ),
-                        ],
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Retry'),
+                        ),
                       ),
-                    ),
+                    ],
                   );
                 }
 
                 final rentals = snapshot.data ?? [];
                 if (rentals.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      'No rentals found under this filter.',
-                      style: FinText.meta,
+                  final hasQuery = _searchController.text.trim().isNotEmpty;
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      FinSpace.x16,
+                      FinSpace.x12,
+                      FinSpace.x16,
+                      88,
                     ),
+                    children: [
+                      EmptyRow(
+                        icon: Icons.receipt_long_outlined,
+                        title: hasQuery
+                            ? 'No matching rentals'
+                            : 'No rentals under this filter',
+                        subtitle: hasQuery
+                            ? 'Try a different borrower name, member, or rental number.'
+                            : 'Equipment and tela rentals will appear here.',
+                        action: !hasQuery
+                            ? FilledButton.icon(
+                                onPressed: widget.onCreateRental,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: FinColors.blue,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      FinRadius.row,
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.add, size: 18),
+                                label: const Text('New rental'),
+                              )
+                            : null,
+                      ),
+                    ],
                   );
                 }
 
                 return ListView.separated(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    FinSpace.x16,
+                    FinSpace.x8,
+                    FinSpace.x16,
+                    88,
+                  ),
                   itemCount: rentals.length,
-                  separatorBuilder: (ctx, i) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: FinSpace.x12),
                   itemBuilder: (context, index) {
                     final r = rentals[index];
                     final hasBalance = (double.tryParse(r.balance) ?? 0) > 0;
-                    final statusTone = switch (r.status) {
-                      'RELEASED' => StatusTone.info,
-                      'RETURNED' => StatusTone.success,
-                      'CANCELLED' => StatusTone.danger,
-                      _ => StatusTone.neutral,
-                    };
 
                     return Card(
                       elevation: 0,
                       color: Colors.white,
+                      margin: EdgeInsets.zero,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(FinRadius.group),
                         side: const BorderSide(color: FinColors.border),
                       ),
+                      clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(FinRadius.group),
                         onTap: () async {
                           await Navigator.push(
                             context,
@@ -426,12 +792,12 @@ class _RentalsTabState extends State<_RentalsTab> {
                             ),
                           );
                           if (mounted) {
-                            _reload();
+                            reload();
                             widget.onRentalUpdated();
                           }
                         },
                         child: Padding(
-                          padding: const EdgeInsets.all(FinSpace.x12),
+                          padding: const EdgeInsets.all(FinSpace.x16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -439,11 +805,11 @@ class _RentalsTabState extends State<_RentalsTab> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    r.rentalNo,
-                                    style: FinText.rowTitle,
+                                  Text(r.rentalNo, style: FinText.label),
+                                  StatusPill(
+                                    _statusLabel(r.status),
+                                    tone: _statusTone(r.status),
                                   ),
-                                  StatusPill(r.status, tone: statusTone),
                                 ],
                               ),
                               const SizedBox(height: 4),
@@ -452,63 +818,99 @@ class _RentalsTabState extends State<_RentalsTab> {
                                         r.memberName!.isNotEmpty)
                                     ? '${r.borrowerName} (${r.memberName})'
                                     : r.borrowerName,
-                                style: FinText.body,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: FinText.rowTitle,
                               ),
-                              const SizedBox(height: 4),
-                              Row(
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: FinSpace.x8,
+                                runSpacing: FinSpace.x4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  const Icon(Icons.calendar_today,
-                                      size: 14, color: FinColors.blue),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Pickup: ${_formatDate(r.pickupAt)}${r.dueAt != null ? ' • Due: ${_formatDate(r.dueAt!)}' : ''}',
-                                    style: FinText.meta,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.calendar_today_outlined,
+                                        size: 13,
+                                        color: FinColors.blue,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Pickup: ${formatDisplayDate(r.pickupAt)}'
+                                        '${r.dueAt != null ? ' · Due: ${formatDisplayDate(r.dueAt!)}' : ''}'
+                                        ' · ${r.itemCount} item${r.itemCount == 1 ? '' : 's'}',
+                                        style: FinText.meta,
+                                      ),
+                                    ],
                                   ),
-                                  const Spacer(),
-                                  Text(
-                                    '${r.itemCount} item(s)',
-                                    style: FinText.meta,
-                                  ),
-                                ],
-                              ),
-                              if (r.isOverdue) ...[
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.error_outline,
-                                        size: 14, color: FinColors.danger),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '${r.daysLate} day(s) late',
-                                      style: FinText.meta.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: FinColors.danger,
+                                  if (r.isOverdue)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: FinColors.dangerSoft,
+                                        borderRadius: BorderRadius.circular(
+                                          FinRadius.pill,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.error_outline,
+                                            size: 12,
+                                            color: FinColors.danger,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '${r.daysLate} day${r.daysLate == 1 ? '' : 's'} late',
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              color: FinColors.danger,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ],
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Hairline(),
+                                ],
                               ),
+                              const SizedBox(height: 10),
+                              const Hairline(),
+                              const SizedBox(height: 10),
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text('Total: ₱${r.totalDue}',
-                                      style: FinText.meta),
-                                  Text(
-                                    hasBalance
-                                        ? 'Balance: ₱${r.balance}'
-                                        : 'Paid in full',
-                                    style: FinText.body.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: hasBalance
-                                          ? FinColors.danger
-                                          : FinColors.success,
-                                    ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text('Total: ', style: FinText.meta),
+                                      Money(
+                                        '₱${r.totalDue}',
+                                        style: FinText.money.copyWith(
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                  if (hasBalance)
+                                    Money(
+                                      'Balance: ₱${r.balance}',
+                                      style: FinText.money.copyWith(
+                                        fontSize: 13,
+                                        color: FinColors.danger,
+                                      ),
+                                    )
+                                  else
+                                    const StatusPill(
+                                      'Paid in full',
+                                      tone: StatusTone.success,
+                                    ),
                                 ],
                               ),
                             ],
@@ -530,7 +932,9 @@ class _RentalsTabState extends State<_RentalsTab> {
 // ============================================================ Inventory Tab
 
 class _InventoryTab extends StatefulWidget {
-  const _InventoryTab();
+  final VoidCallback onChanged;
+
+  const _InventoryTab({super.key, required this.onChanged});
 
   @override
   State<_InventoryTab> createState() => _InventoryTabState();
@@ -539,46 +943,73 @@ class _InventoryTab extends StatefulWidget {
 class _InventoryTabState extends State<_InventoryTab> {
   String? _category;
   final _searchController = TextEditingController();
+  Timer? _debounce;
   late Future<List<InventoryItem>> _future;
+
+  static const _categories = [
+    (value: null, label: 'All'),
+    (value: 'EQUIPMENT', label: 'Equipment'),
+    (value: 'COVER_AND_TELA', label: 'Cover & Tela'),
+  ];
 
   @override
   void initState() {
     super.initState();
-    _reload();
+    reload();
   }
 
-  void _reload() {
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void reload() {
     setState(() {
-      _future =
-          listInventoryItems(category: _category, q: _searchController.text);
+      _future = listInventoryItems(
+        category: _category,
+        q: _searchController.text,
+      );
     });
   }
 
-  InputDecoration _dialogInputDecoration({
-    required String labelText,
-    String? helperText,
-    String? prefixText,
-  }) {
-    return InputDecoration(
-      labelText: labelText,
-      labelStyle: FinText.meta,
-      helperText: helperText,
-      helperStyle: FinText.meta,
-      prefixText: prefixText,
-      filled: true,
-      fillColor: FinColors.skeleton,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(FinRadius.row),
-        borderSide: const BorderSide(color: FinColors.border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(FinRadius.row),
-        borderSide: const BorderSide(color: FinColors.border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(FinRadius.row),
-        borderSide: const BorderSide(color: FinColors.blue, width: 1.5),
+  void selectCategory(String? category) {
+    if (_category == category) return;
+    setState(() => _category = category);
+    reload();
+  }
+
+  void _onSearchChanged(String _) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) reload();
+    });
+  }
+
+  Future<void> _showErrorDialog(String title, String message) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(title, style: FinText.title),
+        content: Text(message, style: FinText.body),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: FinColors.blue,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(FinRadius.row),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
@@ -591,10 +1022,8 @@ class _InventoryTabState extends State<_InventoryTab> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FinRadius.group),
-        ),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text('Adjust Stock: ${item.name}', style: FinText.title),
         content: Form(
           key: formKey,
@@ -606,14 +1035,15 @@ class _InventoryTabState extends State<_InventoryTab> {
                 'Currently Rented Out: ${item.outQuantity} ${item.unit}',
                 style: FinText.meta,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: FinSpace.x12),
               TextFormField(
                 controller: controller,
+                style: FinText.body,
                 keyboardType: item.unit == 'pc'
                     ? TextInputType.number
                     : const TextInputType.numberWithOptions(decimal: true),
-                decoration: _dialogInputDecoration(
-                  labelText: 'New Total Owned Quantity (${item.unit})',
+                decoration: finInputDecoration(
+                  label: 'New Total Owned Quantity (${item.unit})',
                   helperText:
                       'Must be at least ${item.outQuantity} (items out).',
                 ),
@@ -643,6 +1073,9 @@ class _InventoryTabState extends State<_InventoryTab> {
             style: FilledButton.styleFrom(
               backgroundColor: FinColors.blue,
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(FinRadius.row),
+              ),
             ),
             onPressed: () {
               if (formKey.currentState?.validate() ?? false) {
@@ -663,34 +1096,17 @@ class _InventoryTabState extends State<_InventoryTab> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('Updated total stock of ${item.name} to $newQty')),
-      );
-      _reload();
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(FinRadius.group),
-          ),
-          title: const Text('Stock Update Failed', style: FinText.title),
-          content: Text(e.message, style: FinText.body),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: FinColors.blue),
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
+          content: Text('Updated total stock of ${item.name} to $newQty'),
         ),
       );
+      reload();
+      widget.onChanged();
+    } on ApiException catch (e) {
+      if (mounted) await _showErrorDialog('Stock Update Failed', e.message);
     }
   }
 
-  Future<void> _addItem() async {
+  Future<void> openAddItemDialog() async {
     final nameCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
     final qtyCtrl = TextEditingController(text: '1');
@@ -703,9 +1119,9 @@ class _InventoryTabState extends State<_InventoryTab> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(FinRadius.group),
+            borderRadius: BorderRadius.circular(22),
           ),
           title: const Text('Add Inventory Item', style: FinText.title),
           content: Form(
@@ -716,34 +1132,38 @@ class _InventoryTabState extends State<_InventoryTab> {
                 children: [
                   TextFormField(
                     controller: nameCtrl,
-                    decoration:
-                        _dialogInputDecoration(labelText: 'Item Name *'),
+                    style: FinText.body,
+                    decoration: finInputDecoration(label: 'Item Name *'),
                     validator: (v) => (v == null || v.trim().length < 2)
                         ? 'Min 2 characters'
                         : null,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: FinSpace.x12),
                   DropdownButtonFormField<String>(
                     initialValue: category,
                     dropdownColor: Colors.white,
                     style: FinText.body,
-                    decoration: _dialogInputDecoration(labelText: 'Category'),
+                    decoration: finInputDecoration(label: 'Category'),
                     items: const [
                       DropdownMenuItem(
-                          value: 'EQUIPMENT', child: Text('Equipment')),
+                        value: 'EQUIPMENT',
+                        child: Text('Equipment'),
+                      ),
                       DropdownMenuItem(
-                          value: 'COVER_AND_TELA', child: Text('Cover & Tela')),
+                        value: 'COVER_AND_TELA',
+                        child: Text('Cover & Tela'),
+                      ),
                     ],
                     onChanged: (v) {
                       if (v != null) setDialogState(() => category = v);
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: FinSpace.x12),
                   DropdownButtonFormField<String>(
                     initialValue: unit,
                     dropdownColor: Colors.white,
                     style: FinText.body,
-                    decoration: _dialogInputDecoration(labelText: 'Unit'),
+                    decoration: finInputDecoration(label: 'Unit'),
                     items: const [
                       DropdownMenuItem(value: 'pc', child: Text('Piece (pc)')),
                       DropdownMenuItem(value: 'yard', child: Text('Yard')),
@@ -752,13 +1172,15 @@ class _InventoryTabState extends State<_InventoryTab> {
                       if (v != null) setDialogState(() => unit = v);
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: FinSpace.x12),
                   TextFormField(
                     controller: priceCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: _dialogInputDecoration(
-                      labelText: 'Rental Price (₱) *',
+                    style: FinText.body,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: finInputDecoration(
+                      label: 'Rental Price (₱) *',
                       prefixText: '₱ ',
                     ),
                     validator: (v) {
@@ -767,14 +1189,15 @@ class _InventoryTabState extends State<_InventoryTab> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: FinSpace.x12),
                   TextFormField(
                     controller: qtyCtrl,
+                    style: FinText.body,
                     keyboardType: unit == 'pc'
                         ? TextInputType.number
                         : const TextInputType.numberWithOptions(decimal: true),
-                    decoration: _dialogInputDecoration(
-                      labelText: 'Initial Total Quantity ($unit) *',
+                    decoration: finInputDecoration(
+                      label: 'Initial Total Quantity ($unit) *',
                     ),
                     validator: (v) {
                       final val = double.tryParse(v ?? '');
@@ -801,6 +1224,9 @@ class _InventoryTabState extends State<_InventoryTab> {
               style: FilledButton.styleFrom(
                 backgroundColor: FinColors.blue,
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FinRadius.row),
+                ),
               ),
               onPressed: () {
                 if (formKey.currentState?.validate() ?? false) {
@@ -830,28 +1256,10 @@ class _InventoryTabState extends State<_InventoryTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Item ${nameCtrl.text.toUpperCase()} created')),
       );
-      _reload();
+      reload();
+      widget.onChanged();
     } on ApiException catch (e) {
-      if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(FinRadius.group),
-          ),
-          title: const Text('Failed to add item', style: FinText.title),
-          content: Text(e.message, style: FinText.body),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: FinColors.blue),
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
+      if (mounted) await _showErrorDialog('Failed to add item', e.message);
     }
   }
 
@@ -866,9 +1274,9 @@ class _InventoryTabState extends State<_InventoryTab> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(FinRadius.group),
+            borderRadius: BorderRadius.circular(22),
           ),
           title: Text('Edit: ${item.name}', style: FinText.title),
           content: Form(
@@ -878,18 +1286,21 @@ class _InventoryTabState extends State<_InventoryTab> {
               children: [
                 TextFormField(
                   controller: nameCtrl,
-                  decoration: _dialogInputDecoration(labelText: 'Item Name *'),
+                  style: FinText.body,
+                  decoration: finInputDecoration(label: 'Item Name *'),
                   validator: (v) => (v == null || v.trim().length < 2)
-                        ? 'Min 2 characters'
-                        : null,
+                      ? 'Min 2 characters'
+                      : null,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: FinSpace.x12),
                 TextFormField(
                   controller: priceCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: _dialogInputDecoration(
-                    labelText: 'Rental Price (₱) *',
+                  style: FinText.body,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: finInputDecoration(
+                    label: 'Rental Price (₱) *',
                     prefixText: '₱ ',
                   ),
                   validator: (v) {
@@ -898,9 +1309,9 @@ class _InventoryTabState extends State<_InventoryTab> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: FinSpace.x12),
                 SwitchListTile(
-                  title: const Text('Active for Rental', style: FinText.body),
+                  title: const Text('Active for Rental', style: FinText.rowTitle),
                   subtitle: Text(
                     isActive
                         ? 'Available to select'
@@ -908,7 +1319,6 @@ class _InventoryTabState extends State<_InventoryTab> {
                     style: FinText.meta,
                   ),
                   value: isActive,
-                  activeTrackColor: FinColors.blue,
                   onChanged: (v) => setDialogState(() => isActive = v),
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -925,6 +1335,9 @@ class _InventoryTabState extends State<_InventoryTab> {
               style: FilledButton.styleFrom(
                 backgroundColor: FinColors.blue,
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FinRadius.row),
+                ),
               ),
               onPressed: () {
                 if (formKey.currentState?.validate() ?? false) {
@@ -952,28 +1365,10 @@ class _InventoryTabState extends State<_InventoryTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Item ${item.name} updated')),
       );
-      _reload();
+      reload();
+      widget.onChanged();
     } on ApiException catch (e) {
-      if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(FinRadius.group),
-          ),
-          title: const Text('Failed to update item', style: FinText.title),
-          content: Text(e.message, style: FinText.body),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: FinColors.blue),
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
+      if (mounted) await _showErrorDialog('Failed to update item', e.message);
     }
   }
 
@@ -981,327 +1376,390 @@ class _InventoryTabState extends State<_InventoryTab> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Category Chips
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-          child: Row(
-            children: [
-              ChoiceChip(
-                label: const Text('All'),
-                selected: _category == null,
-                shape: const StadiumBorder(),
-                side: const BorderSide(color: FinColors.border),
-                backgroundColor: Colors.white,
-                selectedColor: FinColors.blueSoft,
-                showCheckmark: false,
-                labelStyle: TextStyle(
-                  fontSize: 13,
-                  fontWeight:
-                      _category == null ? FontWeight.w600 : FontWeight.w500,
-                  color: _category == null ? FinColors.blue : FinColors.muted,
-                ),
-                onSelected: (selected) {
-                  if (selected && _category != null) {
-                    setState(() => _category = null);
-                    _reload();
-                  }
-                },
+          padding: const EdgeInsets.fromLTRB(
+            FinSpace.x16,
+            FinSpace.x12,
+            FinSpace.x16,
+            FinSpace.x4,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < _categories.length; i++) ...[
+                    if (i > 0) const SizedBox(width: FinSpace.x8),
+                    FinFilterPill(
+                      label: _categories[i].label,
+                      selected: _category == _categories[i].value,
+                      onTap: () => selectCategory(_categories[i].value),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('Equipment'),
-                selected: _category == 'EQUIPMENT',
-                shape: const StadiumBorder(),
-                side: const BorderSide(color: FinColors.border),
-                backgroundColor: Colors.white,
-                selectedColor: FinColors.blueSoft,
-                showCheckmark: false,
-                labelStyle: TextStyle(
-                  fontSize: 13,
-                  fontWeight: _category == 'EQUIPMENT'
-                      ? FontWeight.w600
-                      : FontWeight.w500,
-                  color: _category == 'EQUIPMENT'
-                      ? FinColors.blue
-                      : FinColors.muted,
-                ),
-                onSelected: (selected) {
-                  if (selected && _category != 'EQUIPMENT') {
-                    setState(() => _category = 'EQUIPMENT');
-                    _reload();
-                  }
-                },
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('Cover & Tela'),
-                selected: _category == 'COVER_AND_TELA',
-                shape: const StadiumBorder(),
-                side: const BorderSide(color: FinColors.border),
-                backgroundColor: Colors.white,
-                selectedColor: FinColors.blueSoft,
-                showCheckmark: false,
-                labelStyle: TextStyle(
-                  fontSize: 13,
-                  fontWeight: _category == 'COVER_AND_TELA'
-                      ? FontWeight.w600
-                      : FontWeight.w500,
-                  color: _category == 'COVER_AND_TELA'
-                      ? FinColors.blue
-                      : FinColors.muted,
-                ),
-                onSelected: (selected) {
-                  if (selected && _category != 'COVER_AND_TELA') {
-                    setState(() => _category = 'COVER_AND_TELA');
-                    _reload();
-                  }
-                },
-              ),
-              const Spacer(),
-              FilledButton.icon(
-                onPressed: _addItem,
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('New Item',
-                    style:
-                        TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                style: FilledButton.styleFrom(
-                  backgroundColor: FinColors.blue,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(FinRadius.row),
-                  ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-        // Search
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.fromLTRB(
+            FinSpace.x16,
+            FinSpace.x8,
+            FinSpace.x16,
+            FinSpace.x4,
+          ),
           child: TextField(
             controller: _searchController,
             style: FinText.body,
-            decoration: InputDecoration(
-              hintText: 'Search items by name',
-              hintStyle: FinText.meta,
-              prefixIcon:
-                  const Icon(Icons.search, size: 20, color: FinColors.blue),
+            decoration: finInputDecoration(
+              hint: 'Search items by name',
+              icon: Icons.search,
+              fillColor: Colors.white,
+              isDense: true,
+            ).copyWith(
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear,
-                          size: 18, color: FinColors.muted),
+                      icon: const Icon(
+                        Icons.clear,
+                        size: 18,
+                        color: FinColors.muted,
+                      ),
                       onPressed: () {
+                        _debounce?.cancel();
                         _searchController.clear();
-                        _reload();
+                        reload();
                       },
                     )
                   : null,
-              isDense: true,
-              filled: true,
-              fillColor: FinColors.skeleton,
-              contentPadding:
-                  const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(FinRadius.row),
-                borderSide: const BorderSide(color: FinColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(FinRadius.row),
-                borderSide: const BorderSide(color: FinColors.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(FinRadius.row),
-                borderSide: const BorderSide(color: FinColors.blue, width: 1.5),
-              ),
             ),
-            onSubmitted: (_) => _reload(),
+            onChanged: _onSearchChanged,
+            onSubmitted: (_) {
+              _debounce?.cancel();
+              reload();
+            },
           ),
         ),
-        // Inventory List
         Expanded(
           child: RefreshIndicator(
             color: FinColors.blue,
-            onRefresh: () async => _reload(),
+            onRefresh: () async {
+              reload();
+              widget.onChanged();
+            },
             child: FutureBuilder<List<InventoryItem>>(
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const SkeletonList(rows: 5);
                 }
                 if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            snapshot.error.toString(),
-                            style: FinText.body,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: FinColors.blue,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(FinRadius.row),
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      FinSpace.x16,
+                      FinSpace.x12,
+                      FinSpace.x16,
+                      88,
+                    ),
+                    children: [
+                      EmptyRow(
+                        icon: Icons.cloud_off_outlined,
+                        title: 'Could not load inventory',
+                        subtitle: snapshot.error.toString(),
+                        action: FilledButton.icon(
+                          onPressed: reload,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: FinColors.blue,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                FinRadius.row,
                               ),
                             ),
-                            onPressed: _reload,
-                            child: const Text('Retry'),
                           ),
-                        ],
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Retry'),
+                        ),
                       ),
-                    ),
+                    ],
                   );
                 }
 
                 final items = snapshot.data ?? [];
                 if (items.isEmpty) {
-                  return const Center(
-                    child: Text('No inventory items found.',
-                        style: FinText.meta),
+                  final hasQuery = _searchController.text.trim().isNotEmpty;
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      FinSpace.x16,
+                      FinSpace.x12,
+                      FinSpace.x16,
+                      88,
+                    ),
+                    children: [
+                      EmptyRow(
+                        icon: Icons.inventory_2_outlined,
+                        title: hasQuery
+                            ? 'No matching items'
+                            : 'No inventory items found',
+                        subtitle: hasQuery
+                            ? 'Try a different item name.'
+                            : 'Add rental equipment or cover & tela items here.',
+                        action: !hasQuery
+                            ? FilledButton.icon(
+                                onPressed: openAddItemDialog,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: FinColors.blue,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      FinRadius.row,
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.add_box_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('New item'),
+                              )
+                            : null,
+                      ),
+                    ],
                   );
                 }
 
                 return ListView.separated(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    FinSpace.x16,
+                    FinSpace.x8,
+                    FinSpace.x16,
+                    88,
+                  ),
                   itemCount: items.length,
-                  separatorBuilder: (ctx, i) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: FinSpace.x12),
                   itemBuilder: (context, index) {
                     final item = items[index];
                     final avail = double.tryParse(item.availableQuantity) ?? 0;
                     final outQty = double.tryParse(item.outQuantity) ?? 0;
+                    final categoryLabel = item.category == 'COVER_AND_TELA'
+                        ? 'Cover & Tela'
+                        : 'Equipment';
 
-                    return Card(
-                      elevation: 0,
-                      color: Colors.white,
-                      shape: RoundedRectangleBorder(
+                    return Container(
+                      padding: const EdgeInsets.all(FinSpace.x16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(FinRadius.group),
-                        side: const BorderSide(color: FinColors.border),
+                        border: Border.all(color: FinColors.border),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(FinSpace.x12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item.name,
+                                  style: FinText.rowTitle,
+                                ),
+                              ),
+                              const SizedBox(width: FinSpace.x8),
+                              Money(
+                                '₱${item.price} / ${item.unit}',
+                                style: FinText.money.copyWith(
+                                  fontSize: 14,
+                                  color: FinColors.blue,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: FinSpace.x8,
+                            runSpacing: FinSpace.x4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: FinColors.neutralSoft,
+                                  borderRadius: BorderRadius.circular(
+                                    FinRadius.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  categoryLabel,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: FinColors.muted,
+                                  ),
+                                ),
+                              ),
+                              if (!item.isActive)
+                                const StatusPill(
+                                  'Inactive',
+                                  tone: StatusTone.neutral,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: FinSpace.x12),
+                          Container(
+                            padding: const EdgeInsets.all(FinSpace.x12),
+                            decoration: BoxDecoration(
+                              color: FinColors.skeleton,
+                              borderRadius: BorderRadius.circular(
+                                FinRadius.row,
+                              ),
+                              border: Border.all(color: FinColors.border),
+                            ),
+                            child: Row(
                               children: [
                                 Expanded(
-                                  child: Text(
-                                    item.name,
-                                    style: FinText.rowTitle,
+                                  child: _StockStat(
+                                    label: 'Total',
+                                    value: '${item.totalQuantity} ${item.unit}',
+                                    valueColor: FinColors.ink,
                                   ),
                                 ),
-                                Text(
-                                  '₱${item.price} / ${item.unit}',
-                                  style: FinText.body.copyWith(
-                                    color: FinColors.blue,
-                                    fontWeight: FontWeight.w600,
+                                Expanded(
+                                  child: _StockStat(
+                                    label: 'Out',
+                                    value: '${item.outQuantity} ${item.unit}',
+                                    valueColor: outQty > 0
+                                        ? FinColors.danger
+                                        : FinColors.muted,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _StockStat(
+                                    label: 'Available',
+                                    value:
+                                        '${item.availableQuantity} ${item.unit}',
+                                    valueColor: avail > 0
+                                        ? FinColors.success
+                                        : FinColors.danger,
+                                    bold: true,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Text(
-                                  item.category.replaceAll('_', ' '),
-                                  style: FinText.meta,
-                                ),
-                                const Spacer(),
-                                if (!item.isActive)
-                                  const StatusPill('Inactive',
-                                      tone: StatusTone.neutral),
-                              ],
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child: Hairline(),
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                        'Total: ${item.totalQuantity} ${item.unit}',
-                                        style: FinText.meta),
-                                    Text('Out: ${item.outQuantity} ${item.unit}',
-                                        style: FinText.meta.copyWith(
-                                          color: outQty > 0
-                                              ? FinColors.danger
-                                              : FinColors.muted,
-                                        )),
-                                    Text(
-                                        'Available: ${item.availableQuantity} ${item.unit}',
-                                        style: FinText.meta.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: avail > 0
-                                              ? FinColors.success
-                                              : FinColors.danger,
-                                        )),
-                                  ],
-                                ),
-                                Row(
-                                  children: [
-                                    OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: FinColors.blue,
-                                        side: const BorderSide(
-                                            color: FinColors.blue),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                              FinRadius.row),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
-                                      ),
-                                      onPressed: () => _editItem(item),
-                                      icon:
-                                          const Icon(Icons.edit_note, size: 16),
-                                      label: const Text('Edit',
-                                          style: TextStyle(fontSize: 12)),
+                          ),
+                          const SizedBox(height: FinSpace.x12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: FinColors.ink,
+                                    side: const BorderSide(
+                                      color: FinColors.border,
                                     ),
-                                    const SizedBox(width: 6),
-                                    OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: FinColors.blue,
-                                        side: const BorderSide(
-                                            color: FinColors.blue),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                              FinRadius.row),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        FinRadius.row,
                                       ),
-                                      onPressed: () => _adjustStock(item),
-                                      icon: const Icon(Icons.inventory,
-                                          size: 16),
-                                      label: const Text('Stock',
-                                          style: TextStyle(fontSize: 12)),
                                     ),
-                                  ],
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                  ),
+                                  onPressed: () => _editItem(item),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Edit',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
-                              ],
-                            ),
-                          ],
-                        ),
+                              ),
+                              const SizedBox(width: FinSpace.x8),
+                              Expanded(
+                                child: FilledButton.tonalIcon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: FinColors.blueSoft,
+                                    foregroundColor: FinColors.blue,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        FinRadius.row,
+                                      ),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                  ),
+                                  onPressed: () => _adjustStock(item),
+                                  icon: const Icon(
+                                    Icons.inventory_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Adjust stock',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     );
                   },
                 );
               },
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StockStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color valueColor;
+  final bool bold;
+
+  const _StockStat({
+    required this.label,
+    required this.value,
+    required this.valueColor,
+    this.bold = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: FinText.meta.copyWith(fontSize: 11)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+            color: valueColor,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],

@@ -6,6 +6,8 @@ import 'package:printing/printing.dart';
 import '../api_client.dart';
 import '../logistics_api.dart';
 import '../rental_pdf.dart';
+import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'return_inspection_screen.dart';
 import 'signature_screen.dart';
 
@@ -19,62 +21,88 @@ class RentalDetailScreen extends StatefulWidget {
 }
 
 class _RentalDetailScreenState extends State<RentalDetailScreen> {
-  late Future<RentalDetail> _future;
+  RentalDetail? _rental;
+  Object? _error;
+  bool _loading = true;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _future = getRentalDetail(widget.id);
+    _load();
   }
 
-  void _reload() {
-    setState(() {
-      _future = getRentalDetail(widget.id);
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final r = await getRentalDetail(widget.id);
+      if (!mounted) return;
+      setState(() {
+        _rental = r;
+        _error = null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      if (_rental == null) {
+        setState(() {
+          _error = e;
+          _loading = false;
+        });
+      } else {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    }
   }
 
   Future<void> _message(String title, String text) {
-    return showDialog(
+    return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(text),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(title, style: FinText.title),
+        content: Text(text, style: FinText.body),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: FinColors.blue,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(FinRadius.row),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
         ],
       ),
     );
   }
 
-  String _formatDate(String? iso) {
-    if (iso == null || iso.isEmpty) return '—';
-    try {
-      final dt = DateTime.parse(iso).toLocal();
-      final y = dt.year;
-      final m = dt.month.toString().padLeft(2, '0');
-      final d = dt.day.toString().padLeft(2, '0');
-      final hr = dt.hour.toString().padLeft(2, '0');
-      final min = dt.minute.toString().padLeft(2, '0');
-      return '$y-$m-$d $hr:$min';
-    } catch (_) {
-      return iso.length >= 10 ? iso.substring(0, 10) : iso;
-    }
-  }
+  StatusTone _statusTone(String status) => switch (status) {
+        'RELEASED' => StatusTone.info,
+        'RETURNED' => StatusTone.success,
+        'CANCELLED' => StatusTone.danger,
+        _ => StatusTone.neutral,
+      };
 
-  Color _statusColor(String status, BuildContext context) {
-    switch (status) {
-      case 'RELEASED':
-        return Colors.blue.shade700;
-      case 'RETURNED':
-        return Colors.green.shade700;
-      case 'CANCELLED':
-        return Colors.grey.shade600;
-      case 'DRAFT':
-      default:
-        return Colors.orange.shade800;
-    }
-  }
+  String _statusLabel(String status) => switch (status) {
+        'RELEASED' => 'Released',
+        'RETURNED' => 'Returned',
+        'CANCELLED' => 'Cancelled',
+        'DRAFT' => 'Draft',
+        _ => status,
+      };
 
   Future<void> _recordPayment(RentalDetail r) async {
     final amountController = TextEditingController();
@@ -82,57 +110,123 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
     final formKey = GlobalKey<FormState>();
 
     final balanceNum = double.tryParse(r.balance) ?? 0.0;
+    final minDownNum = double.tryParse(r.minDownPayment) ?? 0.0;
+    final totalPaidNum = double.tryParse(r.totalPaid) ?? 0.0;
+    final remainingDown = minDownNum - totalPaidNum;
+    final showHalfChip = r.status == 'DRAFT' &&
+        remainingDown > 0.009 &&
+        remainingDown < balanceNum - 0.009;
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Record Payment'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('Record Payment', style: FinText.title),
         content: Form(
           key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Outstanding balance: ₱${r.balance}',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              if (r.status == 'DRAFT') ...[
-                const SizedBox(height: 4),
-                Text('Required 50% down payment: ₱${r.minDownPayment}',
-                    style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 13)),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Outstanding balance', style: FinText.meta),
+                    Money(
+                      '₱${r.balance}',
+                      style: FinText.money.copyWith(color: FinColors.navy),
+                    ),
+                  ],
+                ),
+                if (r.status == 'DRAFT') ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Required 50% deposit', style: FinText.meta),
+                      Money(
+                        '₱${r.minDownPayment}',
+                        style: FinText.meta.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: FinColors.blue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (balanceNum > 0) ...[
+                  const SizedBox(height: FinSpace.x12),
+                  Wrap(
+                    spacing: FinSpace.x8,
+                    runSpacing: FinSpace.x8,
+                    children: [
+                      if (showHalfChip)
+                        _QuickFillPill(
+                          label:
+                              '50% Deposit (₱${remainingDown.toStringAsFixed(2)})',
+                          onTap: () {
+                            amountController.text =
+                                remainingDown.toStringAsFixed(2);
+                          },
+                        ),
+                      _QuickFillPill(
+                        label:
+                            'Full Balance (₱${balanceNum.toStringAsFixed(2)})',
+                        onTap: () {
+                          amountController.text = balanceNum.toStringAsFixed(2);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: FinSpace.x12),
+                TextFormField(
+                  controller: amountController,
+                  style: FinText.body,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: finInputDecoration(
+                    label: 'Amount (₱)',
+                    prefixText: '₱ ',
+                  ),
+                  validator: (val) {
+                    final v = double.tryParse(val ?? '');
+                    if (v == null || v <= 0) return 'Enter a valid amount';
+                    if (v > balanceNum + 0.001) {
+                      return 'Cannot exceed balance (₱${r.balance})';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: FinSpace.x12),
+                TextFormField(
+                  controller: noteController,
+                  style: FinText.body,
+                  decoration: finInputDecoration(label: 'Note (optional)'),
+                  maxLength: 200,
+                ),
               ],
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Amount (₱)',
-                  border: OutlineInputBorder(),
-                  prefixText: '₱ ',
-                ),
-                validator: (val) {
-                  final v = double.tryParse(val ?? '');
-                  if (v == null || v <= 0) return 'Enter a valid amount';
-                  if (v > balanceNum + 0.001) {
-                    return 'Cannot exceed balance (₱${r.balance})';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: noteController,
-                decoration: const InputDecoration(
-                  labelText: 'Note (optional)',
-                  border: OutlineInputBorder(),
-                ),
-                maxLength: 200,
-              ),
-            ],
+            ),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: FinColors.muted),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: FinColors.blue,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(FinRadius.row),
+              ),
+            ),
             onPressed: () {
               if (formKey.currentState?.validate() ?? false) {
                 Navigator.pop(ctx, true);
@@ -152,9 +246,11 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
       await addRentalPayment(r.id, amount: amt, note: noteController.text);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Payment of ₱${amt.toStringAsFixed(2)} recorded')),
+        SnackBar(
+          content: Text('Payment of ₱${amt.toStringAsFixed(2)} recorded'),
+        ),
       );
-      _reload();
+      await _load(silent: true);
     } on ApiException catch (e) {
       if (mounted) await _message('Payment Failed', e.message);
     } finally {
@@ -162,69 +258,127 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
     }
   }
 
-Future<void> _releaseRental(RentalDetail r, {bool overrideWeekend = false}) async {
-  if (!overrideWeekend) {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Release Rental Items'),
-        content: Text(
-          'Confirm release of ${r.itemCount} item(s) to ${r.borrowerName}?\n\n'
-          'Pickup date will start the 3-day rental period.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm Release')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-  }
-
-  setState(() => _busy = true);
-  try {
-    await releaseRental(r.id, overrideWeekend: overrideWeekend);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Rental ${r.rentalNo} released successfully!')),
-    );
-    _reload();
-  } on ApiException catch (e) {
-    if (!mounted) return;
-    if (e.code == 'WEEKEND_NOT_ALLOWED' && !overrideWeekend) {
-      final proceed = await showDialog<bool>(
+  Future<void> _releaseRental(
+    RentalDetail r, {
+    bool overrideWeekend = false,
+  }) async {
+    if (!overrideWeekend) {
+      final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Weekend Release Warning'),
-          content: Text(e.message),
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          title: const Text('Release Rental Items', style: FinText.title),
+          content: Text(
+            'Confirm release of ${r.itemCount} item(s) to ${r.borrowerName}?\n\n'
+            'Pickup date will start the 3-day rental period.',
+            style: FinText.body,
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Continue Anyway')),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: FinColors.muted),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: FinColors.blue,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FinRadius.row),
+                ),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Confirm Release'),
+            ),
           ],
         ),
       );
-      if (proceed == true) {
-        await _releaseRental(r, overrideWeekend: true);
-        return;
-      }
-    } else {
-      await _message('Could not release', e.message);
+      if (ok != true) return;
     }
-  } finally {
-    if (mounted) setState(() => _busy = false);
+
+    setState(() => _busy = true);
+    try {
+      await releaseRental(r.id, overrideWeekend: overrideWeekend);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Rental ${r.rentalNo} released successfully!')),
+      );
+      await _load(silent: true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'WEEKEND_NOT_ALLOWED' && !overrideWeekend) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+            title: const Text('Weekend Release Warning', style: FinText.title),
+            content: Text(e.message, style: FinText.body),
+            actions: [
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: FinColors.muted),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: FinColors.blue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(FinRadius.row),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Continue Anyway'),
+              ),
+            ],
+          ),
+        );
+        if (proceed == true) {
+          await _releaseRental(r, overrideWeekend: true);
+          return;
+        }
+      } else {
+        await _message('Could not release', e.message);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
-}
 
   Future<void> _cancelRental(RentalDetail r) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cancel Rental'),
-        content: Text('Are you sure you want to cancel rental ${r.rentalNo} for ${r.borrowerName}?'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('Cancel Rental', style: FinText.title),
+        content: Text(
+          'Are you sure you want to cancel rental ${r.rentalNo} for ${r.borrowerName}?',
+          style: FinText.body,
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Rental')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: FinColors.muted),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep Rental'),
+          ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: FinColors.danger,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(FinRadius.row),
+              ),
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Cancel Rental'),
           ),
@@ -241,51 +395,12 @@ Future<void> _releaseRental(RentalDetail r, {bool overrideWeekend = false}) asyn
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Rental ${r.rentalNo} cancelled')),
       );
-      _reload();
+      await _load(silent: true);
     } on ApiException catch (e) {
       if (mounted) await _message('Could not cancel', e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Widget _infoRow(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: Colors.grey.shade700),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 100,
-            child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.black87)),
-          ),
-          Expanded(child: Text(value)),
-        ],
-      ),
-    );
-  }
-
-  Widget _moneyRow(String label, String value, {bool bold = false, Color? color}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label,
-              style: TextStyle(
-                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-                color: color ?? Colors.black87,
-              )),
-          Text('₱$value',
-              style: TextStyle(
-                fontWeight: bold ? FontWeight.bold : FontWeight.w600,
-                color: color ?? Colors.black87,
-              )),
-        ],
-      ),
-    );
   }
 
   Future<Uint8List?> _buildReceipt(RentalDetail r) async {
@@ -336,462 +451,782 @@ Future<void> _releaseRental(RentalDetail r, {bool overrideWeekend = false}) asyn
     }
   }
 
+  Widget _sectionCard({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(FinSpace.x16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(FinRadius.group),
+        border: Border.all(color: FinColors.border),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _infoRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: FinColors.blue),
+          const SizedBox(width: FinSpace.x8),
+          SizedBox(
+            width: 96,
+            child: Text(label, style: FinText.meta.copyWith(fontSize: 13)),
+          ),
+          Expanded(child: Text(value, style: FinText.body)),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroFinancialCard(RentalDetail r, bool hasBalance) {
+    final penaltyNum = double.tryParse(r.penalty) ?? 0;
+    final otherNum = double.tryParse(r.otherCharges) ?? 0;
+    final paidNum = double.tryParse(r.totalPaid) ?? 0;
+    final minDownNum = double.tryParse(r.minDownPayment) ?? 0;
+    final downMet = paidNum >= minDownNum;
+
+    return Container(
+      padding: const EdgeInsets.all(FinSpace.x20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: FinColors.gradient,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(FinRadius.group),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                r.rentalNo.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white70,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              StatusPill(_statusLabel(r.status), tone: _statusTone(r.status)),
+            ],
+          ),
+          const SizedBox(height: FinSpace.x16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Total Due',
+                      style: TextStyle(fontSize: 12, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '₱${r.totalDue}',
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Balance Remaining',
+                      style: TextStyle(fontSize: 12, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '₱${r.balance}',
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (!hasBalance) ...[
+                      const SizedBox(height: 6),
+                      const StatusPill(
+                        'Paid in full',
+                        tone: StatusTone.success,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const Divider(color: Colors.white24, height: 22),
+          _heroBreakdownRow('Rental Cost', '₱${r.rentalCost}'),
+          if (penaltyNum > 0)
+            _heroBreakdownRow('Late Penalty (${r.daysLate}d)', '₱${r.penalty}'),
+          if (otherNum > 0)
+            _heroBreakdownRow('Damage/Lost Charges', '₱${r.otherCharges}'),
+          _heroBreakdownRow('Total Paid', '₱${r.totalPaid}'),
+          if (r.status == 'DRAFT') ...[
+            const SizedBox(height: FinSpace.x12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(FinRadius.pill),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    downMet
+                        ? Icons.check_circle_outline
+                        : Icons.info_outline,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      downMet
+                          ? '50% deposit met (₱${r.minDownPayment})'
+                          : '50% deposit required: ₱${r.minDownPayment}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _heroBreakdownRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget? _stickyActionBar(RentalDetail r, bool hasBalance) {
+    final showDraft = r.status == 'DRAFT';
+    final showRelease = r.status == 'RELEASED';
+    final showSettle = r.status == 'RETURNED' && hasBalance;
+    if (!showDraft && !showRelease && !showSettle) return null;
+
+    Widget content;
+    if (showDraft) {
+      final releaseBtn = FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: FinColors.blue,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(FinRadius.row),
+          ),
+        ),
+        onPressed: _busy ? null : () => _releaseRental(r),
+        icon: const Icon(Icons.output, size: 18),
+        label: const Text(
+          'Release Items',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+      );
+
+      if (r.signature == null) {
+        content = Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: FinColors.blueSoft,
+                  foregroundColor: FinColors.blue,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(FinRadius.row),
+                  ),
+                ),
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final ok = await Navigator.push<bool>(
+                          context,
+                          MaterialPageRoute(
+                            fullscreenDialog: true,
+                            builder: (_) => SignatureScreen(rental: r),
+                          ),
+                        );
+                        if (ok == true) _load(silent: true);
+                      },
+                icon: const Icon(Icons.draw_outlined, size: 18),
+                label: const Text(
+                  'Sign Contract',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: releaseBtn),
+          ],
+        );
+      } else {
+        content = SizedBox(width: double.infinity, child: releaseBtn);
+      }
+    } else if (showRelease) {
+      content = SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: FinColors.blue,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(FinRadius.row),
+            ),
+          ),
+          onPressed: _busy
+              ? null
+              : () async {
+                  final ok = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ReturnInspectionScreen(rental: r),
+                    ),
+                  );
+                  if (ok == true) _load(silent: true);
+                },
+          icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
+          label: const Text(
+            'Process Return',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+    } else {
+      content = SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: FinColors.blue,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(FinRadius.row),
+            ),
+          ),
+          onPressed: _busy ? null : () => _recordPayment(r),
+          icon: const Icon(Icons.payments_outlined, size: 18),
+          label: const Text(
+            'Settle Remaining Balance',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: FinColors.border)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x0F111827),
+            blurRadius: 12,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            FinSpace.x16,
+            FinSpace.x12,
+            FinSpace.x16,
+            FinSpace.x12,
+          ),
+          child: content,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<RentalDetail>(
-      future: _future,
-      builder: (context, snapshot) {
-        final r = snapshot.data;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Rental Details'),
+    final r = _rental;
+    final hasBalance = r != null && (double.tryParse(r.balance) ?? 0) > 0;
+    final canCancel = r != null &&
+        r.status == 'DRAFT' &&
+        ((double.tryParse(r.totalPaid) ?? 0) == 0);
+    final actionBar = r != null ? _stickyActionBar(r, hasBalance) : null;
+
+    return Scaffold(
+      backgroundColor: FinColors.page,
+      body: Column(
+        children: [
+          FinAppBar(
+            title: r?.rentalNo ?? 'Rental Details',
+            subtitle: r != null
+                ? formatDisplayDate(r.pickupAt)
+                : (_loading ? 'Loading…' : null),
             actions: [
               IconButton(
-                icon: const Icon(Icons.print_outlined),
+                icon: const Icon(Icons.print_outlined, color: FinColors.ink),
                 tooltip: 'Print receipt',
                 onPressed: _busy || r == null ? null : () => _printReceipt(r),
               ),
               IconButton(
-                icon: const Icon(Icons.download_outlined),
+                icon: const Icon(Icons.download_outlined, color: FinColors.ink),
                 tooltip: 'Save receipt PDF',
                 onPressed: _busy || r == null ? null : () => _saveReceipt(r),
               ),
               IconButton(
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.refresh, color: FinColors.ink),
                 tooltip: 'Refresh',
-                onPressed: _busy ? null : _reload,
+                onPressed: _busy ? null : () => _load(silent: r != null),
               ),
+              if (canCancel)
+                PopupMenuButton<String>(
+                  tooltip: 'Rental actions',
+                  color: Colors.white,
+                  surfaceTintColor: Colors.transparent,
+                  enabled: !_busy,
+                  icon: const Icon(Icons.more_vert, color: FinColors.ink),
+                  onSelected: (value) {
+                    if (value == 'cancel') _cancelRental(r);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'cancel',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.cancel_outlined,
+                            size: 18,
+                            color: FinColors.danger,
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Cancel rental',
+                            style: TextStyle(color: FinColors.danger),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
-          body: SafeArea(
-            child: _buildContent(snapshot),
-          ),
-        );
-      },
+          if (_busy)
+            const LinearProgressIndicator(
+              minHeight: 2,
+              color: FinColors.blue,
+              backgroundColor: FinColors.blueSoft,
+            ),
+          Expanded(child: _buildBody()),
+          ?actionBar,
+        ],
+      ),
     );
   }
 
-  Widget _buildContent(AsyncSnapshot<RentalDetail> snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(snapshot.error.toString(), textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      FilledButton(onPressed: _reload, child: const Text('Retry')),
-                    ],
-                  ),
+  Widget _buildBody() {
+    if (_loading && _rental == null) {
+      return const SkeletonList(rows: 5);
+    }
+    if (_error != null && _rental == null) {
+      return Padding(
+        padding: const EdgeInsets.all(FinSpace.x16),
+        child: Center(
+          child: EmptyRow(
+            icon: Icons.cloud_off_outlined,
+            title: 'Could not load rental',
+            subtitle: _error.toString(),
+            action: FilledButton.icon(
+              onPressed: () => _load(),
+              style: FilledButton.styleFrom(
+                backgroundColor: FinColors.blue,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FinRadius.row),
                 ),
-              );
-            }
+              ),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Retry'),
+            ),
+          ),
+        ),
+      );
+    }
 
-            final r = snapshot.data!;
-            final hasBalance = (double.tryParse(r.balance) ?? 0) > 0;
-            final canCancel = r.status == 'DRAFT' && ((double.tryParse(r.totalPaid) ?? 0) == 0);
+    final r = _rental!;
+    final hasBalance = (double.tryParse(r.balance) ?? 0) > 0;
 
-            return RefreshIndicator(
-              onRefresh: () async => _reload(),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
+    return RefreshIndicator(
+      color: FinColors.blue,
+      onRefresh: () => _load(silent: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          FinSpace.x16,
+          FinSpace.x12,
+          FinSpace.x16,
+          FinSpace.x24,
+        ),
+        children: [
+          _heroFinancialCard(r, hasBalance),
+          if (r.isOverdue) ...[
+            const SizedBox(height: FinSpace.x12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: FinColors.dangerSoft,
+                borderRadius: BorderRadius.circular(FinRadius.row),
+                border: Border.all(
+                  color: FinColors.danger.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
                 children: [
-                  // Header Card with Status
-                  Card(
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(r.rentalNo,
-                                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                      )),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: _statusColor(r.status, context).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: _statusColor(r.status, context)),
-                                ),
-                                child: Text(
-                                  r.status,
-                                  style: TextStyle(
-                                    color: _statusColor(r.status, context),
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (r.isOverdue) ...[
-                            const SizedBox(height: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.errorContainer,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.warning_amber_rounded,
-                                      size: 18, color: Theme.of(context).colorScheme.error),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'OVERDUE: ${r.daysLate} day(s) late (Penalty: ₱${r.penalty})',
-                                    style: TextStyle(
-                                      color: Theme.of(context).colorScheme.onErrorContainer,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 18,
+                    color: FinColors.danger,
+                  ),
+                  const SizedBox(width: FinSpace.x8),
+                  Expanded(
+                    child: Text(
+                      'OVERDUE: ${r.daysLate} day(s) late · Penalty: ₱${r.penalty}',
+                      style: const TextStyle(
+                        color: FinColors.danger,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
                       ),
                     ),
                   ),
-
-                  const SizedBox(height: 12),
-
-                  // Borrower & Event Info Card
-                  Card(
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Borrower & Event',
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  )),
-                          const Divider(height: 16),
-                          _infoRow(Icons.person, 'Borrower', r.borrowerName),
-                          if (r.borrowerPhone != null && r.borrowerPhone!.isNotEmpty)
-                            _infoRow(Icons.phone, 'Phone', r.borrowerPhone!),
-                          if (r.memberName != null && r.memberName!.isNotEmpty)
-                            _infoRow(Icons.badge, 'Member', r.memberName!),
-                          if (r.referredBy != null && r.referredBy!.isNotEmpty)
-                            _infoRow(Icons.handshake, 'Referred By', r.referredBy!),
-                          _infoRow(Icons.location_on, 'Venue', r.venue),
-                          _infoRow(Icons.schedule, 'Pickup At', _formatDate(r.pickupAt)),
-                          _infoRow(Icons.event, 'Due At', _formatDate(r.dueAt)),
-                          if (r.releasedAt != null)
-                            _infoRow(Icons.output, 'Released', _formatDate(r.releasedAt)),
-                          if (r.returnedAt != null)
-                            _infoRow(Icons.input, 'Returned', _formatDate(r.returnedAt)),
-                          if (r.preparedByName != null)
-                            _infoRow(Icons.edit_note, 'Prepared By', r.preparedByName!),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Items Card
-                  Card(
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Items (${r.items.length})',
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  )),
-                          const Divider(height: 16),
-                          for (final item in r.items) ...[
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          item.name,
-                                          style: const TextStyle(fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                      Text('₱${item.amount}',
-                                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${item.quantity} ${item.unit} @ ₱${item.unitPrice} / ${item.unit}',
-                                    style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
-                                  ),
-                                  if (r.status == 'RETURNED') ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Returned: ${item.returned} | Lost: ${item.lost} | Damaged: ${item.damaged}'
-                                      '${(double.tryParse(item.charge) ?? 0) > 0 ? ' (Charge: ₱${item.charge})' : ''}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: (double.tryParse(item.lost) ?? 0) > 0 ||
-                                                (double.tryParse(item.damaged) ?? 0) > 0
-                                            ? Theme.of(context).colorScheme.error
-                                            : Colors.green.shade800,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            if (item != r.items.last) const Divider(height: 8, thickness: 0.5),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Financial Breakdown Card
-                  Card(
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Financials',
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  )),
-                          const Divider(height: 16),
-                          _moneyRow('Rental Cost', r.rentalCost),
-                          if ((double.tryParse(r.penalty) ?? 0) > 0)
-                            _moneyRow('Late Penalty (${r.daysLate}d)', r.penalty,
-                                color: Theme.of(context).colorScheme.error),
-                          if ((double.tryParse(r.otherCharges) ?? 0) > 0)
-                            _moneyRow('Damage/Lost Charges', r.otherCharges,
-                                color: Theme.of(context).colorScheme.error),
-                          const Divider(height: 12),
-                          _moneyRow('Total Due', r.totalDue, bold: true),
-                          _moneyRow('Total Paid', r.totalPaid),
-                          const Divider(height: 12),
-                          _moneyRow(
-                            'Balance Remaining',
-                            r.balance,
-                            bold: true,
-                            color: hasBalance
-                                ? Theme.of(context).colorScheme.primary
-                                : Colors.green.shade700,
-                          ),
-                          if (r.status == 'DRAFT') ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              'Minimum 50% down payment required: ₱${r.minDownPayment}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: (double.tryParse(r.totalPaid) ?? 0) >=
-                                        (double.tryParse(r.minDownPayment) ?? 0)
-                                    ? Colors.green.shade800
-                                    : Theme.of(context).colorScheme.error,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Payments History Card
-                  Card(
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text('Payment History (${r.payments.length})',
-                                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                      )),
-                              if (hasBalance && r.status != 'CANCELLED')
-                                TextButton.icon(
-                                  onPressed: _busy ? null : () => _recordPayment(r),
-                                  icon: const Icon(Icons.add, size: 18),
-                                  label: const Text('Add Payment'),
-                                ),
-                            ],
-                          ),
-                          const Divider(height: 16),
-                          if (r.payments.isEmpty)
-                            const Text('No payments recorded yet.',
-                                style: TextStyle(color: Colors.grey))
-                          else
-                            for (final p in r.payments) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(p.kind.replaceAll('_', ' '),
-                                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                                        Text(
-                                          '${_formatDate(p.at)}${p.receivedByName != null ? ' • by ${p.receivedByName}' : ''}',
-                                          style: TextStyle(
-                                              fontSize: 12, color: Colors.grey.shade700),
-                                        ),
-                                        if (p.note != null && p.note!.isNotEmpty)
-                                          Text('Note: ${p.note}',
-                                              style: TextStyle(
-                                                  fontSize: 12, color: Colors.grey.shade600)),
-                                      ],
-                                    ),
-                                    Text('₱${p.amount}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold, color: Colors.green)),
-                                  ],
-                                ),
-                              ),
-                              if (p != r.payments.last) const Divider(height: 8, thickness: 0.5),
-                            ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Borrower Signature Card
-                  Card(
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Contract & Signature',
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  )),
-                          const Divider(height: 16),
-                          if (r.signature == null)
-                            const Text('Not signed yet.', style: TextStyle(color: Colors.grey))
-                          else ...[
-                            Text(
-                              'Signed by ${r.signature!.signedByName} on ${_formatDate(r.signature!.signedAt)} (Terms v${r.signature!.termsVersion})',
-                              style: const TextStyle(fontWeight: FontWeight.w500),
-                            ),
-                            const SizedBox(height: 8),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.network(
-                                r.signature!.url,
-                                height: 120,
-                                fit: BoxFit.contain,
-                                errorBuilder: (ctx, err, stack) =>
-                                    const Text('Signature preview unavailable'),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Contextual Actions Section
-                  const SizedBox(height: 20),
-                  if (r.status == 'DRAFT') ...[
-                    if (r.signature == null) ...[
-                      FilledButton.tonalIcon(
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                final ok = await Navigator.push<bool>(
-                                context,
-                                MaterialPageRoute(
-                                  fullscreenDialog: true,
-                                  builder: (_) => SignatureScreen(rental: r),
-                                ),
-                              );
-                                if (ok == true) _reload();
-                              },
-                        icon: const Icon(Icons.draw_outlined),
-                        label: const Text('Sign Contract & Terms'),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    FilledButton.icon(
-                      onPressed: _busy ? null : () => _releaseRental(r),
-                      icon: const Icon(Icons.output),
-                      label: const Text('Release Items'),
-                    ),
-                  ] else if (r.status == 'RELEASED') ...[
-                    FilledButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              final ok = await Navigator.push<bool>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => ReturnInspectionScreen(rental: r),
-                                ),
-                              );
-                              if (ok == true) _reload();
-                            },
-                      icon: const Icon(Icons.assignment_turned_in_outlined),
-                      label: const Text('Process Return'),
-                    ),
-                  ] else if (r.status == 'RETURNED' && hasBalance) ...[
-                    FilledButton.icon(
-                      onPressed: _busy ? null : () => _recordPayment(r),
-                      icon: const Icon(Icons.payments_outlined),
-                      label: const Text('Settle Remaining Balance'),
-                    ),
-                  ],
-
-                  if (canCancel) ...[
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _cancelRental(r),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error,
-                      ),
-                      icon: const Icon(Icons.cancel_outlined),
-                      label: const Text('Cancel Rental'),
-                    ),
-                  ],
-
-                  const SizedBox(height: 24),
                 ],
               ),
-            );
+            ),
+          ],
+          const SizedBox(height: FinSpace.x12),
+
+          // Borrower & Event Card
+          _sectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Borrower & Event', style: FinText.rowTitle),
+                const SizedBox(height: FinSpace.x12),
+                const Hairline(),
+                const SizedBox(height: FinSpace.x8),
+                _infoRow(Icons.person_outline, 'Borrower', r.borrowerName),
+                if (r.borrowerPhone != null && r.borrowerPhone!.isNotEmpty)
+                  _infoRow(Icons.phone_outlined, 'Phone', r.borrowerPhone!),
+                if (r.memberName != null && r.memberName!.isNotEmpty)
+                  _infoRow(Icons.badge_outlined, 'Member', r.memberName!),
+                if (r.referredBy != null && r.referredBy!.isNotEmpty)
+                  _infoRow(
+                    Icons.handshake_outlined,
+                    'Referred By',
+                    r.referredBy!,
+                  ),
+                _infoRow(Icons.location_on_outlined, 'Venue', r.venue),
+                _infoRow(
+                  Icons.schedule_outlined,
+                  'Pickup At',
+                  formatDisplayDateTime(r.pickupAt),
+                ),
+                _infoRow(
+                  Icons.event_outlined,
+                  'Due At',
+                  formatDisplayDateTime(r.dueAt),
+                ),
+                if (r.releasedAt != null)
+                  _infoRow(
+                    Icons.output,
+                    'Released',
+                    formatDisplayDateTime(r.releasedAt),
+                  ),
+                if (r.returnedAt != null)
+                  _infoRow(
+                    Icons.input,
+                    'Returned',
+                    formatDisplayDateTime(r.returnedAt),
+                  ),
+                if (r.preparedByName != null)
+                  _infoRow(
+                    Icons.edit_note,
+                    'Prepared By',
+                    r.preparedByName!,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: FinSpace.x12),
+
+          // Items Card
+          _sectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Items (${r.items.length})', style: FinText.rowTitle),
+                const SizedBox(height: FinSpace.x12),
+                const Hairline(),
+                for (var i = 0; i < r.items.length; i++) ...[
+                  if (i > 0) const Hairline(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                r.items[i].name,
+                                style: FinText.body.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: FinSpace.x8),
+                            Money('₱${r.items[i].amount}'),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${r.items[i].quantity} ${r.items[i].unit} @ ₱${r.items[i].unitPrice} / ${r.items[i].unit}',
+                          style: FinText.meta,
+                        ),
+                        if (r.status == 'RETURNED') ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Returned: ${r.items[i].returned} · Lost: ${r.items[i].lost} · Damaged: ${r.items[i].damaged}'
+                            '${(double.tryParse(r.items[i].charge) ?? 0) > 0 ? ' (Charge: ₱${r.items[i].charge})' : ''}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: (double.tryParse(r.items[i].lost) ?? 0) >
+                                          0 ||
+                                      (double.tryParse(r.items[i].damaged) ??
+                                              0) >
+                                          0
+                                  ? FinColors.danger
+                                  : FinColors.success,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: FinSpace.x12),
+
+          // Payments History Card
+          _sectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Payment History (${r.payments.length})',
+                      style: FinText.rowTitle,
+                    ),
+                    if (hasBalance && r.status != 'CANCELLED')
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: FinColors.blue,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: _busy ? null : () => _recordPayment(r),
+                        icon: const Icon(Icons.add, size: 17),
+                        label: const Text(
+                          'Add Payment',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: FinSpace.x12),
+                const Hairline(),
+                const SizedBox(height: FinSpace.x8),
+                if (r.payments.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      'No payments recorded yet.',
+                      style: FinText.meta,
+                    ),
+                  )
+                else
+                  for (var i = 0; i < r.payments.length; i++) ...[
+                    if (i > 0) const Hairline(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  r.payments[i].kind.replaceAll('_', ' '),
+                                  style: FinText.body.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  '${formatDisplayDateTime(r.payments[i].at)}'
+                                  '${r.payments[i].receivedByName != null ? ' · by ${r.payments[i].receivedByName}' : ''}',
+                                  style: FinText.meta,
+                                ),
+                                if (r.payments[i].note != null &&
+                                    r.payments[i].note!.isNotEmpty)
+                                  Text(
+                                    'Note: ${r.payments[i].note}',
+                                    style: FinText.meta,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: FinSpace.x8),
+                          Money(
+                            '₱${r.payments[i].amount}',
+                            style: FinText.money.copyWith(
+                              color: FinColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+              ],
+            ),
+          ),
+          const SizedBox(height: FinSpace.x12),
+
+          // Borrower Signature Card
+          _sectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Contract & Signature', style: FinText.rowTitle),
+                const SizedBox(height: FinSpace.x12),
+                const Hairline(),
+                const SizedBox(height: FinSpace.x12),
+                if (r.signature == null)
+                  const Text('Not signed yet.', style: FinText.meta)
+                else ...[
+                  Text(
+                    'Signed by ${r.signature!.signedByName} on ${formatDisplayDateTime(r.signature!.signedAt)} (Terms v${r.signature!.termsVersion})',
+                    style: FinText.meta,
+                  ),
+                  const SizedBox(height: FinSpace.x12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(FinSpace.x8),
+                    decoration: BoxDecoration(
+                      color: FinColors.skeleton,
+                      borderRadius: BorderRadius.circular(FinRadius.row),
+                      border: Border.all(color: FinColors.border),
+                    ),
+                    child: Image.network(
+                      r.signature!.url,
+                      height: 120,
+                      fit: BoxFit.contain,
+                      errorBuilder: (ctx, err, stack) => const Center(
+                        child: Text(
+                          'Signature preview unavailable',
+                          style: FinText.meta,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
+class _QuickFillPill extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _QuickFillPill({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: FinColors.blueSoft,
+      shape: StadiumBorder(
+        side: BorderSide(color: FinColors.blue.withValues(alpha: 0.35)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: FinColors.blue,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

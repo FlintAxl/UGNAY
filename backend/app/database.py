@@ -24,6 +24,9 @@ pmes_applications = db["pmes_applications"]
 pmes_seminars = db["pmes_seminars"]
 pmes_seminar_participants = db["pmes_seminar_participants"]
 
+# Announcements
+announcements = db["announcements"]
+
 
 async def init_indexes():
     await users.create_index("email", unique=True)
@@ -50,3 +53,6 @@ async def init_indexes():
     await pmes_seminar_participants.create_index(
         [("seminar_id", 1), ("user_id", 1)], unique=True)
     await pmes_seminar_participants.create_index([("user_id", 1), ("response", 1)])
+
+    await announcements.create_index([("created_at", -1)])
+    await announcements.create_index([("expires_at", 1), ("created_at", -1)])

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../admin_pmes_api.dart';
+import '../announcement_api.dart';
 import '../api_client.dart';
 import '../seminar_api.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../widgets/app_footer.dart';
+import 'admin_announcements_screen.dart';
 import 'admin_pmes_screen.dart';
 import 'admin_seminar_screen.dart';
 import 'applicant_detail_screen.dart';
@@ -17,6 +19,7 @@ class _DashboardCounts {
   final int? rejected;
   final int? pmes;
   final int? seminars;
+  final int? announcements;
 
   const _DashboardCounts({
     this.pending,
@@ -24,6 +27,7 @@ class _DashboardCounts {
     this.rejected,
     this.pmes,
     this.seminars,
+    this.announcements,
   });
 
   int? get needReview {
@@ -78,6 +82,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _len(listApplicants('REJECTED')),
       _len(listAdminPmes('SUBMITTED')),
       _upcomingSeminars(),
+      _len(listAdminAnnouncements(status: 'ACTIVE')),
     ]);
     if (!mounted) return;
     setState(() {
@@ -88,6 +93,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         rejected: results[2],
         pmes: results[3],
         seminars: results[4],
+        announcements: results[5],
       );
     });
   }
@@ -125,7 +131,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: 5,
+                itemCount: 6,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisExtent: 118,
@@ -165,12 +171,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         count: _counts.pmes,
                         onTap: () => _open(const AdminPmesScreen()),
                       );
-                    default:
+                    case 4:
                       return _SectionTile(
                         icon: Icons.event_outlined,
                         label: 'Seminar',
                         count: _counts.seminars,
                         onTap: () => _open(const AdminSeminarScreen()),
+                      );
+                    default:
+                      return _SectionTile(
+                        icon: Icons.campaign_outlined,
+                        label: 'Announcements',
+                        count: _counts.announcements,
+                        onTap: () => _open(const AdminAnnouncementsScreen()),
                       );
                   }
                 },

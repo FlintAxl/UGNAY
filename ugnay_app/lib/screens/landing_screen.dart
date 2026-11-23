@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../announcement_api.dart';
 import '../storage.dart';
+import '../ui/widgets.dart';
 import '../widgets/app_footer.dart';
+import 'announcement_detail_screen.dart';
+import 'announcements_screen.dart';
 import 'bidding_history_screen.dart';
 import 'login_screen.dart';
 import 'pmes_info_screen.dart';
@@ -33,7 +37,6 @@ const _services = <(IconData, String, Color, Color)>[
 ];
 
 /// Public landing page shown on app start, whether logged in or not.
-/// All data is placeholder for now.
 class LandingScreen extends StatefulWidget {
   const LandingScreen({super.key});
 
@@ -45,6 +48,9 @@ class _LandingScreenState extends State<LandingScreen> {
   String? _role;
   String? _fullName;
   bool _loaded = false;
+  List<Announcement> _announcements = [];
+  bool _announcementsLoading = true;
+  String? _announcementsError;
 
   bool get _loggedIn => _role != null;
 
@@ -68,6 +74,7 @@ class _LandingScreenState extends State<LandingScreen> {
   void initState() {
     super.initState();
     _loadSession();
+    _loadAnnouncements();
   }
 
   Future<void> _loadSession() async {
@@ -81,6 +88,33 @@ class _LandingScreenState extends State<LandingScreen> {
       _loaded = true;
     });
   }
+
+  Future<void> _loadAnnouncements() async {
+    if (mounted && _announcements.isEmpty) {
+      setState(() {
+        _announcementsLoading = true;
+        _announcementsError = null;
+      });
+    }
+    try {
+      final items = await listPublicAnnouncements(limit: 3);
+      if (!mounted) return;
+      setState(() {
+        _announcements = items;
+        _announcementsLoading = false;
+        _announcementsError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _announcementsLoading = false;
+        _announcementsError = e.toString();
+      });
+    }
+  }
+
+  Future<void> _refreshAll() =>
+      Future.wait([_loadSession(), _loadAnnouncements()]);
 
   void _goLogin() {
     Navigator.push(
@@ -117,6 +151,22 @@ class _LandingScreenState extends State<LandingScreen> {
     );
   }
 
+  void _openAnnouncements() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AnnouncementsScreen()),
+    ).then((_) => _loadAnnouncements());
+  }
+
+  void _openAnnouncementDetail(Announcement announcement) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AnnouncementDetailScreen(announcement: announcement),
+      ),
+    );
+  }
+
   void _comingSoon() {
     if (!_loggedIn) return _goLogin();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -133,17 +183,22 @@ class _LandingScreenState extends State<LandingScreen> {
       backgroundColor: Colors.white,
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            _header(),
-            const SizedBox(height: 20),
-            _balanceCard(),
-            const SizedBox(height: 20),
-            _announcementsCard(),
-            const SizedBox(height: 20),
-            _servicesCard(),
-          ],
+        child: RefreshIndicator(
+          onRefresh: _refreshAll,
+          color: _blue,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              _header(),
+              const SizedBox(height: 20),
+              _balanceCard(),
+              const SizedBox(height: 20),
+              _announcementsCard(),
+              const SizedBox(height: 20),
+              _servicesCard(),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: const AppFooter(current: AppFooterTab.home),
@@ -310,7 +365,7 @@ class _LandingScreenState extends State<LandingScreen> {
               ),
               const Spacer(),
               InkWell(
-                onTap: _comingSoon,
+                onTap: _openAnnouncements,
                 borderRadius: BorderRadius.circular(8),
                 child: const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -323,13 +378,58 @@ class _LandingScreenState extends State<LandingScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          InkWell(
-            onTap: _comingSoon,
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
+          if (_announcementsLoading)
+            Container(
+              height: 64,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFEEF2FF),
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Row(
+                children: [
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: _blue),
+                  ),
+                  SizedBox(width: 12),
+                  Text(
+                    'Loading announcements\u2026',
+                    style: TextStyle(fontSize: 12, color: _muted),
+                  ),
+                ],
+              ),
+            )
+          else if (_announcementsError != null && _announcements.isEmpty)
+            InkWell(
+              onTap: _loadAnnouncements,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.refresh, size: 18, color: _blue),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Could not load announcements. Tap to retry.',
+                        style: TextStyle(fontSize: 12, color: _muted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_announcements.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
@@ -341,7 +441,7 @@ class _LandingScreenState extends State<LandingScreen> {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.campaign_outlined, size: 20, color: _blue),
+                    child: const Icon(Icons.campaign_outlined, size: 20, color: _muted),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
@@ -349,9 +449,7 @@ class _LandingScreenState extends State<LandingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Announcement title',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          'No announcements right now',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -361,19 +459,82 @@ class _LandingScreenState extends State<LandingScreen> {
                         SizedBox(height: 2),
                         Text(
                           'Latest updates from PRIC MPC will appear here.',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11, color: _muted),
                         ),
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right, size: 20, color: _muted),
+                ],
+              ),
+            )
+          else
+            Column(
+              children: [
+                for (var i = 0; i < _announcements.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _announcementTile(_announcements[i]),
+                ],
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _announcementTile(Announcement a) {
+    return InkWell(
+      onTap: () => _openAnnouncementDetail(a),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEEF2FF),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.campaign_outlined, size: 20, color: _blue),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    a.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: _ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    a.body,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: _muted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    formatDisplayDate(a.createdAt),
+                    style: const TextStyle(fontSize: 10, color: _muted),
+                  ),
                 ],
               ),
             ),
-          ),
-        ],
+            const Icon(Icons.chevron_right, size: 20, color: _muted),
+          ],
+        ),
       ),
     );
   }

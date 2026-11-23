@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .database import init_indexes
 from .routers import admin as admin_router
+from .routers import announcements as announcements_router
 from .routers import auth as auth_router
 from .routers import logistics as logistics_router
 from .routers import pmes as pmes_router
@@ -31,6 +32,8 @@ app.include_router(production_router.router, prefix="/api/v1")
 app.include_router(pmes_router.router, prefix="/api/v1")
 app.include_router(seminars_router.admin_router, prefix="/api/v1")
 app.include_router(seminars_router.member_router, prefix="/api/v1")
+app.include_router(announcements_router.public_router, prefix="/api/v1")
+app.include_router(announcements_router.admin_router, prefix="/api/v1")
 
 
 @app.get("/health")

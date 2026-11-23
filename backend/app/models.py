@@ -83,3 +83,9 @@ class SeminarCancelRequest(BaseModel):
 
 class SeminarResponseRequest(BaseModel):
     response: Literal["ATTEND", "DECLINE"]
+
+
+class AnnouncementUpsertRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=150)
+    body: str = Field(min_length=1, max_length=5000)
+    expires_at: Optional[str] = None

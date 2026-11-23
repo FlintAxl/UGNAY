@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { listApplicants, listPmes, listSeminars } from '../../api/client';
+import { listApplicants, listPmes, listSeminars, listAdminAnnouncements } from '../../api/client';
 import type { DashboardCounts } from '../../types';
 import {
   Hourglass,
@@ -9,6 +9,7 @@ import {
   UserX,
   GraduationCap,
   Calendar,
+  Megaphone,
   ArrowRight,
   RefreshCw,
 } from 'lucide-react';
@@ -21,12 +22,13 @@ export const DashboardPage: React.FC = () => {
   const loadCounts = async () => {
     setLoading(true);
     try {
-      const [pending, active, rejected, pmes, seminars] = await Promise.allSettled([
+      const [pending, active, rejected, pmes, seminars, announcements] = await Promise.allSettled([
         listApplicants('PENDING'),
         listApplicants('ACTIVE'),
         listApplicants('REJECTED'),
         listPmes('SUBMITTED'),
         listSeminars(),
+        listAdminAnnouncements('ACTIVE'),
       ]);
 
       setCounts({
@@ -38,6 +40,7 @@ export const DashboardPage: React.FC = () => {
           seminars.status === 'fulfilled'
             ? seminars.value.filter((s) => s.status === 'SCHEDULED' && s.phase === 'UPCOMING').length
             : null,
+        announcements: announcements.status === 'fulfilled' ? announcements.value.length : null,
       });
     } finally {
       setLoading(false);
@@ -209,6 +212,28 @@ export const DashboardPage: React.FC = () => {
               <div>
                 <h3 className="text-sm font-semibold text-[#111827]">Rejected Accounts</h3>
                 <p className="text-xs text-[#6B7280] mt-0.5">Declined registration applications</p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#9CA3AF] group-hover:text-[#1D4ED8] group-hover:translate-x-0.5 transition-all" />
+            </div>
+          </Link>
+
+          {/* Active Announcements */}
+          <Link
+            to="/admin/announcements"
+            className="group block rounded-2xl border border-[#EEF0F3] bg-white p-5 hover:border-[#1D4ED8] hover:shadow-xs transition-all"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] flex items-center justify-center text-[#1D4ED8]">
+                <Megaphone className="w-5 h-5" />
+              </div>
+              <span className="text-2xl font-bold text-[#111827] tabular-nums">
+                {counts.announcements ?? '—'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-[#111827]">Announcements</h3>
+                <p className="text-xs text-[#6B7280] mt-0.5">Live updates on the landing screen</p>
               </div>
               <ArrowRight className="w-4 h-4 text-[#9CA3AF] group-hover:text-[#1D4ED8] group-hover:translate-x-0.5 transition-all" />
             </div>

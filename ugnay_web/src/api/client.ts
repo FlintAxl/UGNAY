@@ -1,5 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import type {
+  Announcement,
+  AnnouncementStatus,
   ApplicantDetail,
   ApplicantSummary,
   PmesApplicationDetail,
@@ -254,5 +256,50 @@ export async function cancelSeminar(id: string, reason?: string): Promise<PmesSe
 
 export async function getSeminarAttendance(id: string): Promise<SeminarAttendance> {
   const res = await api.get<SeminarAttendance>(`/admin/seminars/${id}/attendance`);
+  return res.data;
+}
+
+// =========================================================================
+// Admin Announcements API Endpoints
+// =========================================================================
+
+export async function listAdminAnnouncements(status?: AnnouncementStatus): Promise<Announcement[]> {
+  const res = await api.get<Announcement[]>('/admin/announcements', {
+    params: status ? { status } : undefined,
+  });
+  return res.data;
+}
+
+export async function createAnnouncement(payload: {
+  title: string;
+  body: string;
+  expires_at?: string | null;
+}): Promise<Announcement> {
+  const res = await api.post<Announcement>('/admin/announcements', {
+    title: payload.title,
+    body: payload.body,
+    expires_at: payload.expires_at || null,
+  });
+  return res.data;
+}
+
+export async function updateAnnouncement(
+  id: string,
+  payload: {
+    title: string;
+    body: string;
+    expires_at?: string | null;
+  }
+): Promise<Announcement> {
+  const res = await api.put<Announcement>(`/admin/announcements/${id}`, {
+    title: payload.title,
+    body: payload.body,
+    expires_at: payload.expires_at || null,
+  });
+  return res.data;
+}
+
+export async function deleteAnnouncement(id: string): Promise<{ message: string }> {
+  const res = await api.delete<{ message: string }>(`/admin/announcements/${id}`);
   return res.data;
 }

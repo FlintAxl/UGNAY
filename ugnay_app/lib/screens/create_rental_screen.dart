@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../logistics_api.dart';
+import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'rental_detail_screen.dart';
 
 class CreateRentalScreen extends StatefulWidget {
@@ -11,14 +13,37 @@ class CreateRentalScreen extends StatefulWidget {
   State<CreateRentalScreen> createState() => _CreateRentalScreenState();
 }
 
+String _formatQtyValue(double v, bool isPc) {
+  if (isPc) return v.round().toString();
+  final s = v.toStringAsFixed(2);
+  if (s.endsWith('.00')) return s.substring(0, s.length - 3);
+  if (s.endsWith('0')) return s.substring(0, s.length - 1);
+  return s;
+}
+
 class _SelectedRentalLine {
   final InventoryItem item;
+  final TextEditingController qtyCtrl;
   double quantity;
 
-  _SelectedRentalLine({required this.item, required this.quantity});
+  _SelectedRentalLine({required this.item, required this.quantity})
+      : qtyCtrl = TextEditingController(
+          text: _formatQtyValue(quantity, item.unit == 'pc'),
+        );
 
   double get unitPrice => double.tryParse(item.price) ?? 0.0;
   double get lineTotal => quantity * unitPrice;
+
+  void setQuantity(double next) {
+    quantity = next;
+    final text = _formatQtyValue(next, item.unit == 'pc');
+    qtyCtrl.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void dispose() => qtyCtrl.dispose();
 }
 
 class _CreateRentalScreenState extends State<CreateRentalScreen> {
@@ -43,6 +68,19 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
     _fetchInventory();
   }
 
+  @override
+  void dispose() {
+    _borrowerNameCtrl.dispose();
+    _borrowerPhoneCtrl.dispose();
+    _memberNameCtrl.dispose();
+    _referredByCtrl.dispose();
+    _venueCtrl.dispose();
+    for (final line in _selectedLines) {
+      line.dispose();
+    }
+    super.dispose();
+  }
+
   Future<void> _fetchInventory() async {
     setState(() => _loadingItems = true);
     try {
@@ -55,13 +93,10 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
     }
   }
 
-  double get _totalCost {
-    return _selectedLines.fold(0.0, (acc, line) => acc + line.lineTotal);
-  }
+  double get _totalCost =>
+      _selectedLines.fold(0.0, (acc, line) => acc + line.lineTotal);
 
-  double get _minDownPayment {
-    return _totalCost * 0.5;
-  }
+  double get _minDownPayment => _totalCost * 0.5;
 
   Future<void> _selectPickupDateTime() async {
     final now = DateTime.now();
@@ -90,69 +125,35 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
     });
   }
 
-  String _formatDateTime(DateTime dt) {
-    final y = dt.year;
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    final hr = dt.hour.toString().padLeft(2, '0');
-    final min = dt.minute.toString().padLeft(2, '0');
-    return '$y-$m-$d $hr:$min';
-  }
-
   void _openAddItemModal() {
     final available = (_availableItems ?? []).where((item) {
-      final isAlreadySelected = _selectedLines.any((l) => l.item.id == item.id);
+      final isAlreadySelected =
+          _selectedLines.any((l) => l.item.id == item.id);
       final hasStock = (double.tryParse(item.availableQuantity) ?? 0) > 0;
       return !isAlreadySelected && hasStock;
     }).toList();
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.6,
-          maxChildSize: 0.85,
-          minChildSize: 0.4,
-          builder: (_, scrollCtrl) {
-            if (_loadingItems) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (available.isEmpty) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('No more items with available stock to add.',
-                      style: TextStyle(color: Colors.grey)),
-                ),
-              );
-            }
-            return ListView.separated(
-              controller: scrollCtrl,
-              padding: const EdgeInsets.all(16),
-              itemCount: available.length,
-              separatorBuilder: (context, index) => const Divider(height: 1),
-              itemBuilder: (_, index) {
-                final item = available[index];
-                return ListTile(
-                  title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(
-                    '₱${item.price} / ${item.unit} • Available: ${item.availableQuantity} ${item.unit}',
-                  ),
-                  trailing: const Icon(Icons.add_circle_outline),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _selectedLines.add(_SelectedRentalLine(item: item, quantity: 1.0));
-                    });
-                  },
-                );
-              },
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => _ItemPickerSheet(
+        loading: _loadingItems,
+        items: available,
+        onSelect: (item) {
+          Navigator.pop(ctx);
+          final maxAvail = double.tryParse(item.availableQuantity) ?? 1.0;
+          final initialQty = maxAvail >= 1.0 ? 1.0 : maxAvail;
+          setState(() {
+            _selectedLines.add(
+              _SelectedRentalLine(item: item, quantity: initialQty),
             );
-          },
-        );
-      },
+          });
+        },
+      ),
     );
   }
 
@@ -161,7 +162,9 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
 
     if (_selectedLines.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add at least one item to the rental.')),
+        const SnackBar(
+          content: Text('Please add at least one item to the rental.'),
+        ),
       );
       return;
     }
@@ -177,9 +180,15 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
 
       final created = await createRental(
         borrowerName: _borrowerNameCtrl.text.trim(),
-        borrowerPhone: _borrowerPhoneCtrl.text.trim().isEmpty ? null : _borrowerPhoneCtrl.text.trim(),
-        memberName: _memberNameCtrl.text.trim().isEmpty ? null : _memberNameCtrl.text.trim(),
-        referredBy: _referredByCtrl.text.trim().isEmpty ? null : _referredByCtrl.text.trim(),
+        borrowerPhone: _borrowerPhoneCtrl.text.trim().isEmpty
+            ? null
+            : _borrowerPhoneCtrl.text.trim(),
+        memberName: _memberNameCtrl.text.trim().isEmpty
+            ? null
+            : _memberNameCtrl.text.trim(),
+        referredBy: _referredByCtrl.text.trim().isEmpty
+            ? null
+            : _referredByCtrl.text.trim(),
         venue: _venueCtrl.text.trim(),
         pickupAt: _pickupAt,
         items: itemsPayload,
@@ -190,19 +199,35 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
         SnackBar(content: Text('Draft rental ${created.rentalNo} created!')),
       );
 
-      // Navigate to detail screen
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => RentalDetailScreen(id: created.id)),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
-      showDialog(
+      showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Could not create rental'),
-          content: Text(e.message),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          title: const Text('Could not create rental', style: FinText.title),
+          content: Text(e.message, style: FinText.body),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: FinColors.blue,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FinRadius.row),
+                ),
+              ),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
         ),
       );
     } finally {
@@ -210,210 +235,337 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
     }
   }
 
+  Widget _formCard({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(FinSpace.x16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(FinRadius.group),
+        border: Border.all(color: FinColors.border),
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('New Rental')),
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // Borrower Details Card
-              Card(
-                elevation: 1,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        backgroundColor: FinColors.page,
+        body: Column(
+          children: [
+            FinAppBar(
+              title: 'New Rental',
+              subtitle: 'Create draft rental',
+              onBack: _busy ? () {} : null,
+            ),
+            if (_busy)
+              const LinearProgressIndicator(
+                minHeight: 2,
+                color: FinColors.blue,
+                backgroundColor: FinColors.blueSoft,
+              ),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                child: Form(
+                  key: _formKey,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      FinSpace.x16,
+                      FinSpace.x12,
+                      FinSpace.x16,
+                      FinSpace.x24,
+                    ),
                     children: [
-                      Text('Borrower & Event',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              )),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _borrowerNameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Borrower Name *',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.person_outline),
+                      // Borrower & Event Card
+                      _formCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Borrower & Event',
+                              style: FinText.rowTitle,
+                            ),
+                            const SizedBox(height: FinSpace.x16),
+                            TextFormField(
+                              controller: _borrowerNameCtrl,
+                              enabled: !_busy,
+                              textCapitalization: TextCapitalization.words,
+                              style: FinText.body,
+                              decoration: finInputDecoration(
+                                label: 'Borrower Name *',
+                                icon: Icons.person_outline,
+                              ),
+                              validator: (v) => (v == null || v.trim().length < 2)
+                                  ? 'Enter at least 2 characters'
+                                  : null,
+                            ),
+                            const SizedBox(height: FinSpace.x12),
+                            TextFormField(
+                              controller: _borrowerPhoneCtrl,
+                              enabled: !_busy,
+                              keyboardType: TextInputType.phone,
+                              style: FinText.body,
+                              decoration: finInputDecoration(
+                                label: 'Phone Number (optional)',
+                                icon: Icons.phone_outlined,
+                              ),
+                            ),
+                            const SizedBox(height: FinSpace.x12),
+                            TextFormField(
+                              controller: _memberNameCtrl,
+                              enabled: !_busy,
+                              textCapitalization: TextCapitalization.words,
+                              style: FinText.body,
+                              decoration: finInputDecoration(
+                                label: 'Member Name (optional)',
+                                helperText:
+                                    'Leave empty if borrower is not a cooperative member.',
+                                icon: Icons.badge_outlined,
+                              ),
+                            ),
+                            const SizedBox(height: FinSpace.x12),
+                            TextFormField(
+                              controller: _referredByCtrl,
+                              enabled: !_busy,
+                              textCapitalization: TextCapitalization.words,
+                              style: FinText.body,
+                              decoration: finInputDecoration(
+                                label: 'Referred By (optional)',
+                                icon: Icons.handshake_outlined,
+                              ),
+                            ),
+                            const SizedBox(height: FinSpace.x12),
+                            TextFormField(
+                              controller: _venueCtrl,
+                              enabled: !_busy,
+                              textCapitalization: TextCapitalization.sentences,
+                              style: FinText.body,
+                              decoration: finInputDecoration(
+                                label: 'Event Venue / Location *',
+                                icon: Icons.location_on_outlined,
+                              ),
+                              validator: (v) => (v == null || v.trim().length < 2)
+                                  ? 'Enter a valid venue'
+                                  : null,
+                            ),
+                            const SizedBox(height: FinSpace.x12),
+                            Material(
+                              color: FinColors.skeleton,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  FinRadius.row,
+                                ),
+                                side: const BorderSide(color: FinColors.border),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: _busy ? null : _selectPickupDateTime,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.calendar_today_outlined,
+                                        size: 20,
+                                        color: FinColors.blue,
+                                      ),
+                                      const SizedBox(width: FinSpace.x12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Pick-up Date & Time *',
+                                              style: FinText.meta.copyWith(
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              formatDisplayDateTime(
+                                                _pickupAt.toIso8601String(),
+                                              ),
+                                              style: FinText.body.copyWith(
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.chevron_right,
+                                        color: FinColors.muted,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        validator: (v) =>
-                            (v == null || v.trim().length < 2) ? 'Enter at least 2 characters' : null,
                       ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _borrowerPhoneCtrl,
-                        keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
-                          labelText: 'Phone Number (optional)',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.phone_outlined),
+                      const SizedBox(height: FinSpace.x12),
+
+                      // Rented Items Card
+                      _formCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Rented Items (${_selectedLines.length})',
+                                  style: FinText.rowTitle,
+                                ),
+                                FilledButton.tonalIcon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: FinColors.blueSoft,
+                                    foregroundColor: FinColors.blue,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        FinRadius.row,
+                                      ),
+                                    ),
+                                  ),
+                                  onPressed: _busy ? null : _openAddItemModal,
+                                  icon: const Icon(Icons.add, size: 18),
+                                  label: const Text(
+                                    'Add Item',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: FinSpace.x12),
+                            const Hairline(),
+                            if (_selectedLines.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 24),
+                                child: Center(
+                                  child: Text(
+                                    'No items added yet. Tap "Add Item" to select inventory.',
+                                    style: FinText.meta,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              )
+                            else
+                              for (int i = 0;
+                                  i < _selectedLines.length;
+                                  i++) ...[
+                                if (i > 0) const Hairline(),
+                                _buildLineItemRow(i),
+                              ],
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _memberNameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Member Name (optional)',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.badge_outlined),
-                          helperText: 'Leave empty if borrower is not a cooperative member.',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _referredByCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Referred By (optional)',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.handshake_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _venueCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Event Venue / Location *',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.location_on_outlined),
-                        ),
-                        validator: (v) =>
-                            (v == null || v.trim().length < 2) ? 'Enter a valid venue' : null,
-                      ),
-                      const SizedBox(height: 14),
-                      InkWell(
-                        onTap: _selectPickupDateTime,
-                        borderRadius: BorderRadius.circular(8),
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: 'Pick-up Date & Time *',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.calendar_today_outlined),
+                      const SizedBox(height: FinSpace.x12),
+
+                      // Financial Summary Card
+                      Container(
+                        padding: const EdgeInsets.all(FinSpace.x16),
+                        decoration: BoxDecoration(
+                          color: FinColors.blueSoft,
+                          borderRadius: BorderRadius.circular(FinRadius.group),
+                          border: Border.all(
+                            color: FinColors.blue.withValues(alpha: 0.25),
                           ),
-                          child: Text(_formatDateTime(_pickupAt)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Estimated Total Cost',
+                                  style: FinText.rowTitle.copyWith(
+                                    color: FinColors.navy,
+                                  ),
+                                ),
+                                Money(
+                                  '₱${_totalCost.toStringAsFixed(2)}',
+                                  style: FinText.moneyBig.copyWith(
+                                    color: FinColors.blue,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Required 50% Down Payment',
+                                  style: FinText.body.copyWith(
+                                    fontSize: 13,
+                                    color: FinColors.navy,
+                                  ),
+                                ),
+                                Money(
+                                  '₱${_minDownPayment.toStringAsFixed(2)}',
+                                  style: FinText.money.copyWith(
+                                    fontSize: 14,
+                                    color: FinColors.navy,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Cooperative rule: 50% deposit required at pickup. All equipment may be kept for up to 3 days.',
+                              style: FinText.meta.copyWith(
+                                color: FinColors.navy.withValues(alpha: 0.75),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: FinSpace.x20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : _submit,
+                          icon: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check),
+                          label: Text(
+                            _busy ? 'Creating...' : 'Create Draft Rental',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: FinColors.blue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(FinRadius.row),
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-
-              const SizedBox(height: 16),
-
-              // Selected Items Card
-              Card(
-                elevation: 1,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Rented Items (${_selectedLines.length})',
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  )),
-                          FilledButton.tonalIcon(
-                            onPressed: _busy ? null : _openAddItemModal,
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Add Item'),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 16),
-                      if (_selectedLines.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 20),
-                          child: Center(
-                            child: Text('No items added yet. Tap "Add Item" to select inventory.',
-                                style: TextStyle(color: Colors.grey)),
-                          ),
-                        )
-                      else
-                        for (int i = 0; i < _selectedLines.length; i++) ...[
-                          _buildLineItemRow(i),
-                          if (i < _selectedLines.length - 1)
-                            const Divider(height: 12, thickness: 0.5),
-                        ],
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Financial Summary Card
-              Card(
-                elevation: 1,
-                color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Estimated Total Cost:',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                          Text('₱${_totalCost.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Required 50% Down Payment:',
-                              style: TextStyle(fontSize: 13, color: Colors.black87)),
-                          Text('₱${_minDownPayment.toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(context).colorScheme.primary,
-                              )),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Cooperative rule: 50% deposit required at pickup. All equipment may be kept for up to 3 days.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // Submit Button
-              FilledButton.icon(
-                onPressed: _busy ? null : _submit,
-                icon: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.check),
-                label: Text(_busy ? 'Creating...' : 'Create Draft Rental'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -422,72 +574,118 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
   Widget _buildLineItemRow(int index) {
     final line = _selectedLines[index];
     final maxAvail = double.tryParse(line.item.availableQuantity) ?? 0.0;
+    final isPc = line.item.unit == 'pc';
+    final minVal = isPc ? 1.0 : 0.5;
+
+    void stepQty(double delta) {
+      if (_busy) return;
+      final clamped = (line.quantity + delta).clamp(
+        minVal <= maxAvail ? minVal : maxAvail,
+        maxAvail,
+      );
+      final rounded = isPc
+          ? clamped.roundToDouble()
+          : double.parse(clamped.toStringAsFixed(2));
+      setState(() => line.setQuantity(rounded));
+    }
 
     return Padding(
       key: ValueKey(line.item.id),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(line.item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text(
-                  '₱${line.item.price} / ${line.item.unit} • Max avail: ${line.item.availableQuantity}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: 140,
-                  child: TextFormField(
-                    initialValue: line.item.unit == 'pc'
-                        ? line.quantity.toInt().toString()
-                        : line.quantity.toString(),
-                    keyboardType: line.item.unit == 'pc'
-                        ? TextInputType.number
-                        : const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Qty (${line.item.unit})',
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (v) {
-                      final val = double.tryParse(v ?? '');
-                      if (val == null || val <= 0) return 'Invalid';
-                      if (val > maxAvail) return 'Max $maxAvail';
-                      if (line.item.unit == 'pc' && val != val.roundToDouble()) {
-                        return 'Whole #';
-                      }
-                      return null;
-                    },
-                    onChanged: (v) {
-                      final val = double.tryParse(v);
-                      if (val != null && val > 0 && val <= maxAvail) {
-                        setState(() => line.quantity = val);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '₱${line.lineTotal.toStringAsFixed(2)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(line.item.name, style: FinText.rowTitle),
+                    const SizedBox(height: 2),
+                    Text(
+                      '₱${line.item.price} / ${line.item.unit} · Avail: ${line.item.availableQuantity} ${line.item.unit}',
+                      style: FinText.meta,
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: FinSpace.x8),
+              Money(
+                '₱${line.lineTotal.toStringAsFixed(2)}',
+                style: FinText.money.copyWith(color: FinColors.navy),
+              ),
+              const SizedBox(width: 4),
               IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: FinColors.danger,
+                  size: 20,
+                ),
                 tooltip: 'Remove',
-                onPressed: () {
-                  setState(() => _selectedLines.removeAt(index));
-                },
+                visualDensity: VisualDensity.compact,
+                onPressed: _busy
+                    ? null
+                    : () {
+                        setState(() {
+                          final removed = _selectedLines.removeAt(index);
+                          removed.dispose();
+                        });
+                      },
+              ),
+            ],
+          ),
+          const SizedBox(height: FinSpace.x8),
+          Row(
+            children: [
+              _StepperButton(
+                icon: Icons.remove,
+                bg: FinColors.skeleton,
+                fg: FinColors.ink,
+                borderColor: FinColors.border,
+                onTap: _busy || line.quantity <= minVal
+                    ? null
+                    : () => stepQty(-1.0),
+              ),
+              const SizedBox(width: FinSpace.x8),
+              SizedBox(
+                width: 112,
+                child: TextFormField(
+                  controller: line.qtyCtrl,
+                  enabled: !_busy,
+                  style: FinText.body,
+                  keyboardType: isPc
+                      ? TextInputType.number
+                      : const TextInputType.numberWithOptions(decimal: true),
+                  decoration: finInputDecoration(
+                    label: 'Qty (${line.item.unit})',
+                    isDense: true,
+                  ),
+                  validator: (v) {
+                    final val = double.tryParse(v ?? '');
+                    if (val == null || val <= 0) return 'Invalid';
+                    if (val > maxAvail) return 'Max $maxAvail';
+                    if (isPc && val != val.roundToDouble()) return 'Whole #';
+                    return null;
+                  },
+                  onChanged: (v) {
+                    final val = double.tryParse(v);
+                    if (val != null && val > 0 && val <= maxAvail) {
+                      setState(() => line.quantity = val);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: FinSpace.x8),
+              _StepperButton(
+                icon: Icons.add,
+                bg: FinColors.blueSoft,
+                fg: FinColors.blue,
+                borderColor: FinColors.blue.withValues(alpha: 0.3),
+                onTap: _busy || line.quantity >= maxAvail
+                    ? null
+                    : () => stepQty(1.0),
               ),
             ],
           ),
@@ -497,3 +695,273 @@ class _CreateRentalScreenState extends State<CreateRentalScreen> {
   }
 }
 
+class _StepperButton extends StatelessWidget {
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+  final Color borderColor;
+  final VoidCallback? onTap;
+
+  const _StepperButton({
+    required this.icon,
+    required this.bg,
+    required this.fg,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Material(
+      color: enabled ? bg : FinColors.neutralSoft,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: enabled ? borderColor : FinColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          width: 38,
+          height: 38,
+          child: Icon(
+            icon,
+            size: 18,
+            color: enabled ? fg : FinColors.faint,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ItemPickerSheet extends StatefulWidget {
+  final bool loading;
+  final List<InventoryItem> items;
+  final ValueChanged<InventoryItem> onSelect;
+
+  const _ItemPickerSheet({
+    required this.loading,
+    required this.items,
+    required this.onSelect,
+  });
+
+  @override
+  State<_ItemPickerSheet> createState() => _ItemPickerSheetState();
+}
+
+class _ItemPickerSheetState extends State<_ItemPickerSheet> {
+  final _searchCtrl = TextEditingController();
+  String? _category;
+
+  static const _categories = [
+    (value: null, label: 'All'),
+    (value: 'EQUIPMENT', label: 'Equipment'),
+    (value: 'COVER_AND_TELA', label: 'Cover & Tela'),
+  ];
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  List<InventoryItem> get _filtered {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    return widget.items.where((item) {
+      if (_category != null && item.category != _category) return false;
+      if (q.isNotEmpty && !item.name.toLowerCase().contains(q)) return false;
+      return true;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.65,
+        maxChildSize: 0.88,
+        minChildSize: 0.45,
+        builder: (_, scrollCtrl) {
+          final visible = _filtered;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  FinSpace.x16,
+                  FinSpace.x12,
+                  FinSpace.x16,
+                  FinSpace.x8,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: FinColors.border,
+                          borderRadius: BorderRadius.circular(FinRadius.pill),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: FinSpace.x12),
+                    const Text('Add Inventory Item', style: FinText.title),
+                    const SizedBox(height: FinSpace.x12),
+                    TextField(
+                      controller: _searchCtrl,
+                      style: FinText.body,
+                      decoration: finInputDecoration(
+                        hint: 'Search items...',
+                        icon: Icons.search,
+                        isDense: true,
+                      ).copyWith(
+                        suffixIcon: _searchCtrl.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(
+                                  Icons.clear,
+                                  size: 18,
+                                  color: FinColors.muted,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _searchCtrl.clear()),
+                              )
+                            : null,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: FinSpace.x8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < _categories.length; i++) ...[
+                            if (i > 0) const SizedBox(width: FinSpace.x8),
+                            FinFilterPill(
+                              label: _categories[i].label,
+                              selected: _category == _categories[i].value,
+                              onTap: () => setState(
+                                () => _category = _categories[i].value,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Hairline(),
+              Expanded(
+                child: widget.loading
+                    ? const SkeletonList(rows: 4)
+                    : visible.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(FinSpace.x20),
+                            child: EmptyRow(
+                              icon: Icons.inventory_2_outlined,
+                              title: widget.items.isEmpty
+                                  ? 'No more available items'
+                                  : 'No matching items',
+                              subtitle: widget.items.isEmpty
+                                  ? 'All items with available stock have already been added.'
+                                  : 'Try a different search or category filter.',
+                            ),
+                          )
+                        : ListView.separated(
+                            controller: scrollCtrl,
+                            padding: const EdgeInsets.all(FinSpace.x16),
+                            itemCount: visible.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: FinSpace.x8),
+                            itemBuilder: (_, index) {
+                              final item = visible[index];
+                              return Material(
+                                color: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    FinRadius.row,
+                                  ),
+                                  side: const BorderSide(
+                                    color: FinColors.border,
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () => widget.onSelect(item),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(FinSpace.x12),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                item.name,
+                                                style: FinText.rowTitle,
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Row(
+                                                children: [
+                                                  Text(
+                                                    '₱${item.price} / ${item.unit}',
+                                                    style: FinText.meta,
+                                                  ),
+                                                  const SizedBox(
+                                                    width: FinSpace.x8,
+                                                  ),
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: FinColors.blueSoft,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        FinRadius.pill,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      'Avail: ${item.availableQuantity} ${item.unit}',
+                                                      style: const TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: FinColors.blue,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: FinSpace.x8),
+                                        const Icon(
+                                          Icons.add_circle_outline,
+                                          color: FinColors.blue,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
