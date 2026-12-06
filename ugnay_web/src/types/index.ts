@@ -169,3 +169,54 @@ export interface DashboardCounts {
   seminars?: number | null;
   announcements?: number | null;
 }
+
+export type ContributionStatus = 'POSTED' | 'VOIDED';
+
+export interface ContributionRecord {
+  id: string;
+  receipt_no: string;
+  member_id: string;
+  member_name: string;
+  member_email: string;
+  amount: string;
+  share_capital: string;
+  savings: string;
+  united_tulong: string;
+  paid_date: string;
+  paid_at: string;
+  week_start: string;
+  week_end: string;
+  week_label: string;
+  notes?: string | null;
+  status: ContributionStatus;
+  recorded_by: string;
+  recorded_by_name: string;
+  recorded_at: string;
+  voided_by?: string | null;
+  voided_by_name?: string | null;
+  voided_at?: string | null;
+  void_reason?: string | null;
+}
+
+export interface EligibleMemberSummary {
+  id: string;
+  full_name: string;
+  email: string;
+  role: Role;
+  membership_type?: MembershipType | null;
+  current_week_label: string;
+  share_capital_total: string;
+  savings_total: string;
+  united_tulong_total: string;
+  total_contributed: string;
+  payments_count: number;
+  paid_this_week: boolean;
+  last_payment_at?: string | null;
+}
+
+export interface ContributionCreatePayload {
+  member_id: string;
+  amount: string;
+  paid_date?: string;
+  notes?: string;
+}

@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from enum import Enum
 from typing import Literal, Optional
 
@@ -89,3 +90,19 @@ class AnnouncementUpsertRequest(BaseModel):
     title: str = Field(min_length=1, max_length=150)
     body: str = Field(min_length=1, max_length=5000)
     expires_at: Optional[str] = None
+
+
+CONTRIBUTION_POSTED = "POSTED"
+CONTRIBUTION_VOIDED = "VOIDED"
+CONTRIBUTION_STATUSES = {CONTRIBUTION_POSTED, CONTRIBUTION_VOIDED}
+
+
+class ContributionCreateRequest(BaseModel):
+    member_id: str
+    amount: Decimal = Field(ge=Decimal("100"), le=Decimal("300"), decimal_places=2)
+    paid_date: Optional[date] = None
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+class ContributionVoidRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)

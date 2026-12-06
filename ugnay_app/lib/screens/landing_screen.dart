@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../announcement_api.dart';
+import '../contributions_api.dart';
 import '../storage.dart';
 import '../ui/widgets.dart';
 import '../widgets/app_footer.dart';
+import 'about_coop_screen.dart';
 import 'announcement_detail_screen.dart';
 import 'announcements_screen.dart';
 import 'bidding_history_screen.dart';
 import 'login_screen.dart';
+import 'membership_screen.dart';
+import 'payment_history_screen.dart';
 import 'pmes_info_screen.dart';
 import 'pmes_seminars_screen.dart';
 import 'rental_catalog_screen.dart';
+import 'share_capital_screen.dart';
 
 const _ink = Color(0xFF111827);
 const _muted = Color(0xFF6B7280);
@@ -27,13 +32,9 @@ const _quickActions = <(IconData, String)>[
 
 const _services = <(IconData, String, Color, Color)>[
   (Icons.pie_chart_outline, 'Share Capital', Color(0xFFEEF2FF), Color(0xFF4F46E5)),
-  (Icons.request_quote_outlined, 'Loans', Color(0xFFFEF6E4), Color(0xFFD97706)),
-  (Icons.percent, 'Dividends', Color(0xFFFFF7ED), Color(0xFFF59E0B)),
+  (Icons.receipt_long_outlined, 'Payment History', Color(0xFFFEF6E4), Color(0xFFD97706)),
   (Icons.badge_outlined, 'Membership', Color(0xFFF5F3FF), Color(0xFF8B5CF6)),
-  (Icons.badge_outlined, 'sample', Color.fromARGB(255, 196, 185, 248), Color.fromARGB(255, 121, 217, 111)),
-  (Icons.badge_outlined, 'sample', Color(0xFFF5F3FF), Color.fromARGB(255, 175, 239, 143)),
-  (Icons.badge_outlined, 'sample', Color(0xFFF5F3FF), Color.fromARGB(255, 197, 161, 19)),
-  (Icons.badge_outlined, 'sample', Color(0xFFF5F3FF), Color.fromARGB(255, 138, 223, 93)),
+  (Icons.info_outline, 'About PRIC', Color(0xFFECFDF3), Color(0xFF16A34A)),
 ];
 
 /// Public landing page shown on app start, whether logged in or not.
@@ -47,7 +48,10 @@ class LandingScreen extends StatefulWidget {
 class _LandingScreenState extends State<LandingScreen> {
   String? _role;
   String? _fullName;
+  String? _membershipType;
   bool _loaded = false;
+  ContributionSummary? _contributionSummary;
+  bool _contributionLoading = false;
   List<Announcement> _announcements = [];
   bool _announcementsLoading = true;
   String? _announcementsError;
@@ -81,12 +85,35 @@ class _LandingScreenState extends State<LandingScreen> {
     final token = await TokenStorage.accessToken();
     final role = await TokenStorage.role();
     final name = await TokenStorage.fullName();
+    final membership = await TokenStorage.membershipType();
     if (!mounted) return;
+    final isLoggedIn = token != null && role != null;
     setState(() {
-      _role = (token != null && role != null) ? role : null;
+      _role = isLoggedIn ? role : null;
       _fullName = _role != null ? name : null;
+      _membershipType = _role != null ? membership : null;
+      if (!isLoggedIn) _contributionSummary = null;
       _loaded = true;
     });
+    if (isLoggedIn) {
+      await _loadContributionSummary();
+    }
+  }
+
+  Future<void> _loadContributionSummary() async {
+    if (!_loggedIn) return;
+    setState(() => _contributionLoading = true);
+    try {
+      final summary = await getMyContributionSummary();
+      if (!mounted) return;
+      setState(() {
+        _contributionSummary = summary;
+        _contributionLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _contributionLoading = false);
+    }
   }
 
   Future<void> _loadAnnouncements() async {
@@ -164,6 +191,37 @@ class _LandingScreenState extends State<LandingScreen> {
       MaterialPageRoute(
         builder: (_) => AnnouncementDetailScreen(announcement: announcement),
       ),
+    );
+  }
+
+  void _openShareCapital() {
+    if (!_loggedIn) return _goLogin();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ShareCapitalScreen()),
+    ).then((_) => _loadSession());
+  }
+
+  void _openPaymentHistory() {
+    if (!_loggedIn) return _goLogin();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()),
+    ).then((_) => _loadSession());
+  }
+
+  void _openMembership() {
+    if (!_loggedIn) return _goLogin();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const MembershipScreen()),
+    ).then((_) => _loadSession());
+  }
+
+  void _openAboutCoop() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AboutCoopScreen()),
     );
   }
 
@@ -263,6 +321,24 @@ class _LandingScreenState extends State<LandingScreen> {
   }
 
   Widget _balanceCard() {
+    final summary = _contributionSummary;
+    final isEligible =
+        summary?.eligible ?? (_membershipType == 'FULLY_PLEDGED');
+    final displayAmount = !_loggedIn
+        ? '₱0.00'
+        : _contributionLoading && summary == null
+            ? '…'
+            : (isEligible && summary != null)
+                ? '₱${formatPeso(summary.shareCapitalTotal)}'
+                : '₱0.00';
+    final helperText = !_loggedIn
+        ? 'Log in to view your share capital'
+        : !isEligible
+            ? 'For fully pledged members'
+            : (summary?.paidThisWeek ?? false)
+                ? 'Paid this week • Tap for receipts'
+                : 'Tap to view breakdown & receipts';
+
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
@@ -276,25 +352,40 @@ class _LandingScreenState extends State<LandingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.pie_chart_outline, size: 18, color: Colors.white70),
-              SizedBox(width: 8),
-              Text('Your Share Capital', style: TextStyle(fontSize: 13, color: Colors.white70)),
-              Spacer(),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            '₱100.00',
-            style: TextStyle(
-              fontSize: 32,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-              letterSpacing: -0.5,
+          InkWell(
+            onTap: _openShareCapital,
+            borderRadius: BorderRadius.circular(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.pie_chart_outline, size: 18, color: Colors.white70),
+                    SizedBox(width: 8),
+                    Text('Your Share Capital', style: TextStyle(fontSize: 13, color: Colors.white70)),
+                    Spacer(),
+                    Icon(Icons.chevron_right, size: 18, color: Colors.white70),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  displayAmount,
+                  style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  helperText,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
           Row(
             children: [
               for (final (icon, label) in _quickActions)
@@ -551,7 +642,7 @@ class _LandingScreenState extends State<LandingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Others Services',
+            'Services',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _ink),
           ),
           const SizedBox(height: 16),
@@ -574,7 +665,13 @@ class _LandingScreenState extends State<LandingScreen> {
 
   Widget _serviceTile(IconData icon, String label, Color bg, Color fg) {
     return InkWell(
-      onTap: _comingSoon,
+      onTap: switch (label) {
+        'Share Capital' => _openShareCapital,
+        'Payment History' => _openPaymentHistory,
+        'Membership' => _openMembership,
+        'About PRIC' => _openAboutCoop,
+        _ => _comingSoon,
+      },
       borderRadius: BorderRadius.circular(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,

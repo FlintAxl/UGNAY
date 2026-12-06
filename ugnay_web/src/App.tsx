@@ -9,6 +9,7 @@ import { ApplicantsPage } from './pages/admin/ApplicantsPage';
 import { PmesPage } from './pages/admin/PmesPage';
 import { SeminarsPage } from './pages/admin/SeminarsPage';
 import { AnnouncementsPage } from './pages/admin/AnnouncementsPage';
+import { ContributionsPage } from './pages/admin/ContributionsPage';
 
 export const App: React.FC = () => {
   return (
@@ -18,14 +19,17 @@ export const App: React.FC = () => {
           {/* Public Login Route */}
           <Route path="/login" element={<LoginPage />} />
 
-          {/* Protected Admin Routes */}
+          {/* Protected Staff & Admin Routes */}
           <Route path="/admin" element={<ProtectedRoute />}>
             <Route element={<AdminLayout />}>
-              <Route index element={<DashboardPage />} />
-              <Route path="applicants" element={<ApplicantsPage />} />
-              <Route path="pmes" element={<PmesPage />} />
-              <Route path="seminars" element={<SeminarsPage />} />
-              <Route path="announcements" element={<AnnouncementsPage />} />
+              <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+                <Route index element={<DashboardPage />} />
+                <Route path="applicants" element={<ApplicantsPage />} />
+                <Route path="pmes" element={<PmesPage />} />
+                <Route path="seminars" element={<SeminarsPage />} />
+                <Route path="announcements" element={<AnnouncementsPage />} />
+              </Route>
+              <Route path="contributions" element={<ContributionsPage />} />
             </Route>
           </Route>
 

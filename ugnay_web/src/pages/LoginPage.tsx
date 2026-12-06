@@ -7,7 +7,7 @@ import { Lock, Mail, ShieldCheck, AlertCircle, ArrowLeft } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isAuthenticated, loginWithFace } = useAuth();
+  const { user, isAuthenticated, loginWithFace } = useAuth();
 
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState('');
@@ -18,7 +18,8 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   if (isAuthenticated) {
-    return <Navigate to="/admin" replace />;
+    const dest = user?.role === 'admin' ? '/admin' : '/admin/contributions';
+    return <Navigate to={dest} replace />;
   }
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
@@ -44,8 +45,10 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      await loginWithFace(faceToken, blob);
-      navigate('/admin', { replace: true });
+      const me = await loginWithFace(faceToken, blob);
+      navigate(me.role === 'admin' ? '/admin' : '/admin/contributions', {
+        replace: true,
+      });
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);
@@ -66,7 +69,7 @@ export const LoginPage: React.FC = () => {
           <ShieldCheck className="w-8 h-8" />
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-[#111827]">PRIC Cooperative</h1>
-        <p className="text-sm text-[#6B7280]">Ugnay Administrator Portal</p>
+        <p className="text-sm text-[#6B7280]">Ugnay Staff & Admin Portal</p>
       </div>
 
       {/* Card */}

@@ -9,19 +9,24 @@ import {
   GraduationCap,
   CalendarDays,
   Megaphone,
+  Wallet,
   LogOut,
 } from 'lucide-react';
 
 export const AdminLayout: React.FC = () => {
   const { user, logout } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const homePath = isAdmin ? '/admin' : '/admin/contributions';
 
-  const navItems = [
-    { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/admin/applicants', label: 'Applicants & Members', icon: Users, end: false },
-    { to: '/admin/pmes', label: 'PMES Applications', icon: GraduationCap, end: false },
-    { to: '/admin/seminars', label: 'Seminars', icon: CalendarDays, end: false },
-    { to: '/admin/announcements', label: 'Announcements', icon: Megaphone, end: false },
+  const allNavItems = [
+    { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true, adminOnly: true },
+    { to: '/admin/applicants', label: 'Applicants & Members', icon: Users, end: false, adminOnly: true },
+    { to: '/admin/pmes', label: 'PMES Applications', icon: GraduationCap, end: false, adminOnly: true },
+    { to: '/admin/seminars', label: 'Seminars', icon: CalendarDays, end: false, adminOnly: true },
+    { to: '/admin/announcements', label: 'Announcements', icon: Megaphone, end: false, adminOnly: true },
+    { to: '/admin/contributions', label: 'Contributions', icon: Wallet, end: false, adminOnly: false },
   ];
+  const navItems = allNavItems.filter((item) => !item.adminOnly || isAdmin);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col text-[#111827]">
@@ -31,7 +36,7 @@ export const AdminLayout: React.FC = () => {
           <div className="flex items-center justify-between h-16">
             {/* Logo & Brand */}
             <div className="flex items-center gap-8">
-              <Link to="/admin" className="flex items-center gap-2.5">
+              <Link to={homePath} className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-[#1D4ED8] flex items-center justify-center text-white shadow-xs">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
@@ -40,7 +45,7 @@ export const AdminLayout: React.FC = () => {
                     PRIC MPC
                   </span>
                   <span className="text-[11px] text-[#6B7280] font-medium block">
-                    Ugnay Admin
+                    {isAdmin ? 'Ugnay Admin' : 'Ugnay Finance'}
                   </span>
                 </div>
               </Link>

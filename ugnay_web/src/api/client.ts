@@ -4,6 +4,10 @@ import type {
   AnnouncementStatus,
   ApplicantDetail,
   ApplicantSummary,
+  ContributionCreatePayload,
+  ContributionRecord,
+  ContributionStatus,
+  EligibleMemberSummary,
   PmesApplicationDetail,
   PmesApplicationSummary,
   PmesPreferenceDate,
@@ -301,5 +305,48 @@ export async function updateAnnouncement(
 
 export async function deleteAnnouncement(id: string): Promise<{ message: string }> {
   const res = await api.delete<{ message: string }>(`/admin/announcements/${id}`);
+  return res.data;
+}
+
+// =========================================================================
+// Finance & Contributions API Endpoints
+// =========================================================================
+
+export async function listEligibleMembers(search?: string): Promise<EligibleMemberSummary[]> {
+  const res = await api.get<EligibleMemberSummary[]>('/contributions/members', {
+    params: search && search.trim() ? { search: search.trim() } : undefined,
+  });
+  return res.data;
+}
+
+export async function listContributions(params?: {
+  member_id?: string;
+  status?: ContributionStatus;
+}): Promise<ContributionRecord[]> {
+  const res = await api.get<ContributionRecord[]>('/contributions', {
+    params,
+  });
+  return res.data;
+}
+
+export async function recordContribution(
+  payload: ContributionCreatePayload
+): Promise<ContributionRecord> {
+  const res = await api.post<ContributionRecord>('/contributions', {
+    member_id: payload.member_id,
+    amount: payload.amount,
+    ...(payload.paid_date ? { paid_date: payload.paid_date } : {}),
+    ...(payload.notes && payload.notes.trim() ? { notes: payload.notes.trim() } : {}),
+  });
+  return res.data;
+}
+
+export async function voidContribution(
+  id: string,
+  reason: string
+): Promise<ContributionRecord> {
+  const res = await api.post<ContributionRecord>(`/contributions/${id}/void`, {
+    reason: reason.trim(),
+  });
   return res.data;
 }

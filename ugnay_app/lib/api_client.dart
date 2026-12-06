@@ -75,8 +75,10 @@ Dio _createDio() {
 
   d.interceptors.add(InterceptorsWrapper(
     onRequest: (options, handler) async {
-      // Attach the access token to everything except the /auth/* endpoints.
-      if (!options.path.startsWith('/auth/')) {
+      final isPublicAuthPath =
+          options.path.startsWith('/auth/') && options.path != '/auth/me';
+      // Attach the access token to everything except the public /auth/* endpoints.
+      if (!isPublicAuthPath) {
         final token = await TokenStorage.accessToken();
         if (token != null) options.headers['Authorization'] = 'Bearer $token';
       }
@@ -84,10 +86,11 @@ Dio _createDio() {
     },
     onError: (err, handler) async {
       final req = err.requestOptions;
-      final isAuthPath = req.path.startsWith('/auth/');
+      final isPublicAuthPath =
+          req.path.startsWith('/auth/') && req.path != '/auth/me';
       final code = _errorCode(err);
 
-      if (err.response?.statusCode == 401 && !isAuthPath) {
+      if (err.response?.statusCode == 401 && !isPublicAuthPath) {
         if (code == 'TOKEN_EXPIRED' && req.extra['retried'] != true) {
           if (await _refreshAccessToken()) {
             req.extra['retried'] = true;
@@ -235,6 +238,45 @@ Future<AuthSession> verifyFace({
       role: d['role'] as String,
       fullName: d['full_name'] as String,
       membershipType: d['membership_type'] as String?,
+    );
+  } catch (e) {
+    throw parseError(e);
+  }
+}
+
+class CurrentUserProfile {
+  final String id;
+  final String email;
+  final String fullName;
+  final String role;
+  final String? membershipType;
+  final String status;
+
+  const CurrentUserProfile({
+    required this.id,
+    required this.email,
+    required this.fullName,
+    required this.role,
+    this.membershipType,
+    required this.status,
+  });
+
+  factory CurrentUserProfile.fromJson(Map<String, dynamic> j) =>
+      CurrentUserProfile(
+        id: (j['id'] ?? '').toString(),
+        email: (j['email'] ?? '').toString(),
+        fullName: (j['full_name'] ?? '').toString(),
+        role: (j['role'] ?? '').toString(),
+        membershipType: j['membership_type']?.toString(),
+        status: (j['status'] ?? '').toString(),
+      );
+}
+
+Future<CurrentUserProfile> getCurrentUserProfile() async {
+  try {
+    final res = await dio.get('/auth/me');
+    return CurrentUserProfile.fromJson(
+      Map<String, dynamic>.from(res.data as Map),
     );
   } catch (e) {
     throw parseError(e);

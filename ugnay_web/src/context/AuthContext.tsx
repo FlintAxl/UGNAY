@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { getMe, verifyFace } from '../api/client';
-import type { User } from '../types';
+import type { Role, User } from '../types';
+
+export const PORTAL_ROLES: Role[] = ['admin', 'microfinance', 'savings'];
 
 interface AuthContextType {
   user: User | null;
@@ -27,8 +29,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const me = await getMe();
-      if (me.role !== 'admin') {
-        throw new Error('Access denied: Admins only.');
+      if (!PORTAL_ROLES.includes(me.role)) {
+        throw new Error('Access denied: Staff & Admins only.');
       }
       setUser(me);
     } catch {
@@ -50,9 +52,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('refresh_token', tokens.refresh_token);
 
     const me = await getMe();
-    if (me.role !== 'admin') {
+    if (!PORTAL_ROLES.includes(me.role)) {
       logout();
-      throw new Error('Access denied: This portal is reserved for cooperative administrators.');
+      throw new Error('Access denied: This portal is reserved for cooperative administrators and finance staff.');
     }
     setUser(me);
     return me;
@@ -78,7 +80,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
-        isAuthenticated: !!user && user.role === 'admin',
+        isAuthenticated: !!user && PORTAL_ROLES.includes(user.role),
         isLoading,
         loginWithFace,
         logout,

@@ -27,6 +27,9 @@ pmes_seminar_participants = db["pmes_seminar_participants"]
 # Announcements
 announcements = db["announcements"]
 
+# Contributions (weekly share capital, savings, united tulong)
+contributions = db["contributions"]
+
 
 async def init_indexes():
     await users.create_index("email", unique=True)
@@ -56,3 +59,12 @@ async def init_indexes():
 
     await announcements.create_index([("created_at", -1)])
     await announcements.create_index([("expires_at", 1), ("created_at", -1)])
+
+    await contributions.create_index("receipt_no", unique=True)
+    await contributions.create_index([("member_id", 1), ("paid_at", -1)])
+    await contributions.create_index([("paid_at", -1)])
+    await contributions.create_index(
+        [("member_id", 1), ("week_start", 1)],
+        unique=True,
+        partialFilterExpression={"status": "POSTED"},
+    )

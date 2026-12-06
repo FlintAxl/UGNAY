@@ -4,6 +4,7 @@ import '../storage.dart';
 import '../widgets/app_footer.dart';
 import '../widgets/member_seminar_notice.dart';
 import 'admin_dashboard_screen.dart';
+import 'finance_contributions_screen.dart';
 import 'landing_screen.dart';
 import 'logistics_dashboard_screen.dart';
 import 'production_dashboard_screen.dart';
@@ -15,6 +16,13 @@ Widget screenForRole(String role, String fullName, {String? membershipType}) {
   if (role == 'logistics') return LogisticsDashboardScreen(fullName: fullName);
   if (role == 'production') {
     return ProductionDashboardScreen(fullName: fullName);
+  }
+  if (role == 'microfinance' || role == 'savings') {
+    return FinanceContributionsScreen(
+      fullName: fullName,
+      role: role,
+      isRootDashboard: true,
+    );
   }
   return HomeScreen(
     role: role,

@@ -11,6 +11,7 @@ import 'admin_announcements_screen.dart';
 import 'admin_pmes_screen.dart';
 import 'admin_seminar_screen.dart';
 import 'applicant_detail_screen.dart';
+import 'finance_contributions_screen.dart';
 import 'home_screen.dart' show logout;
 
 class _DashboardCounts {
@@ -131,7 +132,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: 6,
+                itemCount: 7,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisExtent: 118,
@@ -178,12 +179,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         count: _counts.seminars,
                         onTap: () => _open(const AdminSeminarScreen()),
                       );
-                    default:
+                    case 5:
                       return _SectionTile(
                         icon: Icons.campaign_outlined,
                         label: 'Announcements',
                         count: _counts.announcements,
                         onTap: () => _open(const AdminAnnouncementsScreen()),
+                      );
+                    default:
+                      return _SectionTile(
+                        icon: Icons.account_balance_wallet_outlined,
+                        label: 'Contributions',
+                        count: null,
+                        onTap: () => _open(
+                          FinanceContributionsScreen(
+                            fullName: widget.fullName,
+                            role: 'admin',
+                            isRootDashboard: false,
+                          ),
+                        ),
                       );
                   }
                 },
