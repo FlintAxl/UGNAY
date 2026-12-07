@@ -30,6 +30,10 @@ announcements = db["announcements"]
 # Contributions (weekly share capital, savings, united tulong)
 contributions = db["contributions"]
 
+# Notifications & FCM device tokens
+notifications = db["notifications"]
+device_tokens = db["device_tokens"]
+
 
 async def init_indexes():
     await users.create_index("email", unique=True)
@@ -68,3 +72,8 @@ async def init_indexes():
         unique=True,
         partialFilterExpression={"status": "POSTED"},
     )
+
+    await notifications.create_index([("user_id", 1), ("created_at", -1)])
+    await notifications.create_index([("user_id", 1), ("is_read", 1)])
+    await device_tokens.create_index("token", unique=True)
+    await device_tokens.create_index([("user_id", 1), ("updated_at", -1)])

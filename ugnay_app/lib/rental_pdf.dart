@@ -57,11 +57,11 @@ pw.TextStyle get _small => const pw.TextStyle(fontSize: 7.5);
 pw.TextStyle get _labelStyle =>
     const pw.TextStyle(fontSize: 7, color: PdfColors.grey700);
 pw.TextStyle get _sectionStyle =>
-    const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold);
 pw.TextStyle get _titleStyle =>
-    const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold);
 pw.TextStyle get _companyStyle =>
-    const pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold);
 
 pw.Widget _header(RentalDetail r) => pw.Column(
   children: [
@@ -129,7 +129,7 @@ pw.Widget _moneyRow(
       pw.Text(
         label,
         style: bold
-            ? const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)
+            ? pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)
             : _body,
       ),
       pw.Text(
@@ -137,7 +137,7 @@ pw.Widget _moneyRow(
         style: muted
             ? _small
             : (bold
-                  ? const pw.TextStyle(
+                  ? pw.TextStyle(
                       fontSize: 9,
                       fontWeight: pw.FontWeight.bold,
                     )
@@ -158,9 +158,9 @@ pw.Widget _cell(
     text,
     textAlign: right ? pw.TextAlign.right : pw.TextAlign.left,
     style: header
-        ? const pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)
+        ? pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)
         : (bold
-              ? const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)
+              ? pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)
               : _small),
   ),
 );

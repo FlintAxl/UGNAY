@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../announcement_api.dart';
 import '../contributions_api.dart';
+import '../notifications_api.dart';
 import '../storage.dart';
 import '../ui/widgets.dart';
 import '../widgets/app_footer.dart';
@@ -11,6 +12,7 @@ import 'announcements_screen.dart';
 import 'bidding_history_screen.dart';
 import 'login_screen.dart';
 import 'membership_screen.dart';
+import 'notifications_screen.dart';
 import 'payment_history_screen.dart';
 import 'pmes_info_screen.dart';
 import 'pmes_seminars_screen.dart';
@@ -52,6 +54,7 @@ class _LandingScreenState extends State<LandingScreen> {
   bool _loaded = false;
   ContributionSummary? _contributionSummary;
   bool _contributionLoading = false;
+  int _unreadNotifications = 0;
   List<Announcement> _announcements = [];
   bool _announcementsLoading = true;
   String? _announcementsError;
@@ -92,12 +95,27 @@ class _LandingScreenState extends State<LandingScreen> {
       _role = isLoggedIn ? role : null;
       _fullName = _role != null ? name : null;
       _membershipType = _role != null ? membership : null;
-      if (!isLoggedIn) _contributionSummary = null;
+      if (!isLoggedIn) {
+        _contributionSummary = null;
+        _unreadNotifications = 0;
+      }
       _loaded = true;
     });
     if (isLoggedIn) {
-      await _loadContributionSummary();
+      await Future.wait([
+        _loadContributionSummary(),
+        _loadUnreadNotifications(),
+      ]);
     }
+  }
+
+  Future<void> _loadUnreadNotifications() async {
+    if (!_loggedIn) return;
+    try {
+      final count = await getUnreadNotificationCount();
+      if (!mounted) return;
+      setState(() => _unreadNotifications = count);
+    } catch (_) {}
   }
 
   Future<void> _loadContributionSummary() async {
@@ -225,6 +243,14 @@ class _LandingScreenState extends State<LandingScreen> {
     );
   }
 
+  void _openNotifications() {
+    if (!_loggedIn) return _goLogin();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+    ).then((_) => _loadSession());
+  }
+
   void _comingSoon() {
     if (!_loggedIn) return _goLogin();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -306,12 +332,45 @@ class _LandingScreenState extends State<LandingScreen> {
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: _comingSoon,
-            child: const SizedBox(
+            onTap: _openNotifications,
+            child: SizedBox(
               width: 44,
               height: 44,
-              child: Center(
-                child: Icon(Icons.notifications_none, size: 22, color: _ink),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Center(
+                    child: Icon(Icons.notifications_none, size: 22, color: _ink),
+                  ),
+                  if (_unreadNotifications > 0)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        constraints: const BoxConstraints(minWidth: 16),
+                        child: Text(
+                          _unreadNotifications > 9
+                              ? '9+'
+                              : '$_unreadNotifications',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

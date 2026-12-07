@@ -39,6 +39,8 @@ venv.bak/
 .env.local
 .env.*.local
 *.env
+*-firebase-adminsdk-*.json
+firebase-service-account.json
 
 # Keep .env.example tracked
 !.env.example

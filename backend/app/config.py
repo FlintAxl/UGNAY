@@ -28,5 +28,7 @@ class Settings(BaseSettings):
     FACEBOOK_GRAPH_VERSION: str = "v26.0"
     FACEBOOK_POST_TIMEOUT_SECONDS: float = 10.0
 
+    FIREBASE_SERVICE_ACCOUNT_PATH: str = ""
+
 
 settings = Settings()

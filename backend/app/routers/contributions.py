@@ -29,6 +29,11 @@ from ..models import (
 )
 from ..pmes_schedule import today_ph
 from ..pricing import PH_TZ, d128, dec, money
+from ..push import (
+    build_contribution_recorded_message,
+    build_contribution_voided_message,
+    notify_user,
+)
 
 router = APIRouter(prefix="/contributions", tags=["contributions"])
 
@@ -332,6 +337,22 @@ async def record_contribution(
             "week_start": week_key,
         },
     )
+    title, body_text = build_contribution_recorded_message(
+        receipt_no=receipt_no,
+        amount=money_str(parts["amount"]),
+        share_capital=money_str(parts["share_capital"]),
+        savings=money_str(parts["savings"]),
+        united_tulong=money_str(parts["united_tulong"]),
+        week_label=w_label,
+    )
+    await notify_user(
+        member["_id"],
+        kind="CONTRIBUTION_RECORDED",
+        title=title,
+        body=body_text,
+        contribution_id=doc["_id"],
+        receipt_no=receipt_no,
+    )
     return contribution_out(doc)
 
 
@@ -411,5 +432,18 @@ async def void_contribution(
             "member_id": str(updated["member_id"]),
             "reason": reason,
         },
+    )
+    title, body_text = build_contribution_voided_message(
+        receipt_no=updated["receipt_no"],
+        amount=money_str(updated["amount"]),
+        reason=reason,
+    )
+    await notify_user(
+        updated["member_id"],
+        kind="CONTRIBUTION_VOIDED",
+        title=title,
+        body=body_text,
+        contribution_id=oid,
+        receipt_no=updated["receipt_no"],
     )
     return contribution_out(updated)

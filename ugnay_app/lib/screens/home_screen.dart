@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../push_notifications.dart';
 import '../storage.dart';
 import '../widgets/app_footer.dart';
 import '../widgets/member_seminar_notice.dart';
@@ -38,6 +39,7 @@ String membershipTypeLabel(String? value) => switch (value) {
 };
 
 Future<void> logout(BuildContext context) async {
+  await PushNotificationService.unregisterDeviceToken();
   await TokenStorage.clear();
   if (!context.mounted) return;
   Navigator.pushAndRemoveUntil(

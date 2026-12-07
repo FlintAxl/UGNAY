@@ -271,10 +271,12 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: FinSpace.x8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(r.receiptNo, style: FinText.rowTitle),
-                                const SizedBox(width: FinSpace.x8),
                                 if (r.isVoided)
                                   const StatusPill(
                                     'Voided',
@@ -290,6 +292,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(width: FinSpace.x8),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [

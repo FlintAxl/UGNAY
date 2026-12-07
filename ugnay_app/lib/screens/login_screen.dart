@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
+import '../push_notifications.dart';
 import '../storage.dart';
 import 'face_capture_screen.dart';
 import 'home_screen.dart';
@@ -134,6 +136,7 @@ class _LoginScreenState extends State<LoginScreen> {
       try {
         final session = await verifyFace(faceToken: faceToken, image: bytes);
         await TokenStorage.save(session);
+        unawaited(PushNotificationService.syncDeviceToken());
         if (!mounted) return;
         Navigator.pushAndRemoveUntil(
           context,

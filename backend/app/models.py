@@ -106,3 +106,12 @@ class ContributionCreateRequest(BaseModel):
 
 class ContributionVoidRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
+
+
+class DeviceTokenRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=4096)
+    platform: Literal["android", "ios", "web"] = "android"
+
+
+class DeviceTokenDeleteRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=4096)

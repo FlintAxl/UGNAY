@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import 'api_client.dart';
+import 'push_notifications.dart';
 import 'screens/landing_screen.dart';
 import 'ui/tokens.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   // If the token can't be refreshed (expired session, suspended account),
   // send the user back to the landing screen.
   onSessionExpired = () {
@@ -15,6 +17,7 @@ void main() {
       (route) => false,
     );
   };
+  await PushNotificationService.init(navigatorKey);
   runApp(const UgnayApp());
 }
 

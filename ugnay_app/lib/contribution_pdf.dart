@@ -47,11 +47,11 @@ pw.TextStyle get _small => const pw.TextStyle(fontSize: 7.5);
 pw.TextStyle get _labelStyle =>
     const pw.TextStyle(fontSize: 7, color: PdfColors.grey700);
 pw.TextStyle get _sectionStyle =>
-    const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold);
 pw.TextStyle get _titleStyle =>
-    const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold);
 pw.TextStyle get _companyStyle =>
-    const pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold);
 
 pw.Widget _section(String title, List<pw.Widget> children) => pw.Column(
   crossAxisAlignment: pw.CrossAxisAlignment.start,

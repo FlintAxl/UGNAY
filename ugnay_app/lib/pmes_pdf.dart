@@ -24,9 +24,9 @@ pw.TextStyle get _body => const pw.TextStyle(fontSize: 9);
 pw.TextStyle get _small => const pw.TextStyle(fontSize: 8);
 pw.TextStyle get _labelStyle => const pw.TextStyle(fontSize: 8, color: PdfColors.grey700);
 pw.TextStyle get _sectionStyle =>
-    const pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold);
 pw.TextStyle get _headerStyle =>
-    const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold);
 
 pw.Widget _field(String label, String value, {int flex = 1}) => pw.Expanded(
       flex: flex,
@@ -98,7 +98,7 @@ pw.Widget _check(String label, bool checked) => pw.Row(
           child: checked
               ? pw.Center(
                   child: pw.Text('X',
-                      style: const pw.TextStyle(
+                      style: pw.TextStyle(
                           fontSize: 7, fontWeight: pw.FontWeight.bold)))
               : null,
         ),
@@ -125,7 +125,7 @@ pw.Widget _cell(String text, {bool header = false}) => pw.Padding(
       child: pw.Text(
         text,
         style: header
-            ? const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)
+            ? pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)
             : _small,
       ),
     );
@@ -323,7 +323,7 @@ Future<Uint8List> buildPmesPdf(PmesApplication a,
               children: [
                 pw.Text(
                   'Schedule date: ${_fmtDate(a.scheduleDate)} (Saturday)',
-                  style: const pw.TextStyle(
+                  style: pw.TextStyle(
                       fontSize: 10, fontWeight: pw.FontWeight.bold),
                 ),
                 pw.SizedBox(height: 2),
