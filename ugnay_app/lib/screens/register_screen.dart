@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../api_client.dart';
+import '../id_ocr.dart';
 import 'face_capture_screen.dart';
 import 'pmes_application_screen.dart';
 import 'pmes_login_screen.dart';
@@ -27,6 +29,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Uint8List? _idPhoto;
   Uint8List? _facePhoto;
+  IdOcrResult? _ocrResult;
+  bool _scanningId = false;
+  String? _ocrBanner;
+  bool _ocrBannerOk = false;
+  bool _nameFromOcr = false;
+  bool _addressFromOcr = false;
+  bool _hasPendingOverwrite = false;
   bool _submitting = false;
   bool _obscure = true;
 
@@ -69,7 +78,111 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
     if (file == null) return;
     final bytes = await file.readAsBytes();
-    if (mounted) setState(() => _idPhoto = bytes);
+    if (!mounted) return;
+    setState(() {
+      _idPhoto = bytes;
+      _scanningId = true;
+      _ocrBanner = null;
+      _hasPendingOverwrite = false;
+    });
+
+    IdOcrResult? ocr;
+    try {
+      ocr = await scanIdImageFile(file.path);
+    } finally {
+      if (mounted) {
+        _applyOcrResult(ocr);
+      }
+    }
+  }
+
+  void _applyOcrResult(IdOcrResult? ocr) {
+    final filled = <String>[];
+    var pendingOverwrite = false;
+
+    if (ocr != null) {
+      final ocrName = ocr.fullName?.trim();
+      if (ocrName != null && ocrName.isNotEmpty) {
+        if (_name.text.trim().isEmpty || _nameFromOcr) {
+          _name.text = ocrName;
+          _nameFromOcr = true;
+          filled.add('Full name');
+        } else if (_name.text.trim() != ocrName) {
+          pendingOverwrite = true;
+        }
+      }
+
+      final ocrAddr = ocr.address?.trim();
+      if (ocrAddr != null && ocrAddr.isNotEmpty) {
+        if (_address.text.trim().isEmpty || _addressFromOcr) {
+          _address.text = ocrAddr;
+          _addressFromOcr = true;
+          filled.add('Address');
+        } else if (_address.text.trim() != ocrAddr) {
+          pendingOverwrite = true;
+        }
+      }
+    }
+
+    String banner;
+    var ok = false;
+    if (ocr == null || !ocr.hasAnyText) {
+      banner =
+          'Could not read text clearly from this ID. Please fill in your details manually.';
+    } else {
+      final idPrefix = ocr.detectedIdType != null
+          ? 'Detected: ${ocr.detectedIdType} — '
+          : 'ID scanned — ';
+      if (filled.isNotEmpty) {
+        ok = true;
+        banner =
+            '$idPrefix${filled.join(' & ')} auto-filled. Please review before submitting.';
+      } else if (pendingOverwrite) {
+        ok = true;
+        banner =
+            '${idPrefix}Scanned details ready. Tap below to overwrite existing entries if needed.';
+      } else {
+        banner =
+            '${idPrefix}Could not auto-detect Name or Address clearly. Please fill in manually.';
+      }
+    }
+
+    setState(() {
+      _ocrResult = ocr;
+      _scanningId = false;
+      _ocrBanner = banner;
+      _ocrBannerOk = ok;
+      _hasPendingOverwrite = pendingOverwrite;
+    });
+  }
+
+  void _overwriteWithScanned() {
+    final ocr = _ocrResult;
+    if (ocr == null) return;
+    final applied = <String>[];
+    final ocrName = ocr.fullName?.trim();
+    if (ocrName != null && ocrName.isNotEmpty) {
+      _name.text = ocrName;
+      _nameFromOcr = true;
+      applied.add('Full name');
+    }
+    final ocrAddr = ocr.address?.trim();
+    if (ocrAddr != null && ocrAddr.isNotEmpty) {
+      _address.text = ocrAddr;
+      _addressFromOcr = true;
+      applied.add('Address');
+    }
+    setState(() {
+      _hasPendingOverwrite = false;
+      _ocrBannerOk = applied.isNotEmpty;
+      if (applied.isNotEmpty) {
+        final idPrefix = ocr.detectedIdType != null
+            ? 'Detected: ${ocr.detectedIdType} — '
+            : 'ID scanned — ';
+        _ocrBanner =
+            '$idPrefix${applied.join(' & ')} auto-filled. Please review before submitting.';
+      }
+    });
   }
 
   Future<void> _captureFace() async {
@@ -117,6 +230,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         password: _password.text,
         idPhoto: _idPhoto!,
         facePhoto: _facePhoto!,
+        ocrData: _ocrResult == null
+            ? null
+            : jsonEncode(_ocrResult!.toPayloadJson()),
       );
       if (!mounted) return;
       var applyNow = false;
@@ -345,9 +461,122 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        _photoTile(
+                          label: 'Valid ID photo',
+                          hint:
+                              'Tap to scan or choose ID (auto-fills Name & Address)',
+                          icon: Icons.badge_outlined,
+                          bytes: _idPhoto,
+                          onTap: _pickIdPhoto,
+                        ),
+                        if (_scanningId) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEAF3FF),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Row(
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF2563EB),
+                                  ),
+                                ),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Reading ID details...',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF123B75),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else if (_ocrBanner != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _ocrBannerOk
+                                  ? const Color(0xFFECFDF3)
+                                  : const Color(0xFFF8FAFD),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: _ocrBannerOk
+                                    ? const Color(0xFFABEFC6)
+                                    : const Color(0xFFDFE7F2),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      _ocrBannerOk
+                                          ? Icons.document_scanner_outlined
+                                          : Icons.info_outline,
+                                      size: 16,
+                                      color: _ocrBannerOk
+                                          ? const Color(0xFF16A34A)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _ocrBanner!,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: _ocrBannerOk
+                                              ? const Color(0xFF065F46)
+                                              : const Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (_hasPendingOverwrite)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: _overwriteWithScanned,
+                                      child: const Text('Apply scanned values'),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
                         TextFormField(
                           controller: _name,
                           textCapitalization: TextCapitalization.words,
+                          onChanged: (_) => _nameFromOcr = false,
                           decoration: _authInputDecoration(
                             label: 'Full name',
                             icon: Icons.person_outline_rounded,
@@ -388,6 +617,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         TextFormField(
                           controller: _address,
                           maxLines: 2,
+                          onChanged: (_) => _addressFromOcr = false,
                           decoration: _authInputDecoration(
                             label: 'Address',
                             icon: Icons.location_on_outlined,
@@ -430,15 +660,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ? 'Passwords do not match'
                               : null,
                         ),
-                        const SizedBox(height: 20),
-                        _photoTile(
-                          label: 'Valid ID photo',
-                          hint: 'Tap to take or choose a photo',
-                          icon: Icons.badge_outlined,
-                          bytes: _idPhoto,
-                          onTap: _pickIdPhoto,
-                        ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 16),
                         _photoTile(
                           label: 'Face photo',
                           hint: 'Tap to capture your face (used for login)',

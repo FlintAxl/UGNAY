@@ -34,10 +34,22 @@ export interface ApplicantSummary {
   created_at: string;
 }
 
+export type OcrNameMatchStatus = 'MATCH' | 'PARTIAL' | 'MISMATCH' | 'UNAVAILABLE';
+
+export interface IdOcrSummary {
+  detected_id_type?: string | null;
+  extracted_name?: string | null;
+  extracted_address?: string | null;
+  raw_text?: string | null;
+  name_match_status: OcrNameMatchStatus;
+  name_match_score?: number | null;
+}
+
 export interface ApplicantDetail extends ApplicantSummary {
   address: string;
   id_photo_url?: string | null;
   face_photo_url?: string | null;
+  id_ocr?: IdOcrSummary | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   rejection_reason?: string | null;

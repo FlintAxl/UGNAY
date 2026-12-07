@@ -71,6 +71,20 @@ StatusTone _statusTone(String status) => switch (status) {
 StatusTone _membershipTone(String? value) =>
     value == 'FULLY_PLEDGED' ? StatusTone.info : StatusTone.neutral;
 
+String _ocrMatchLabel(String status) => switch (status) {
+  'MATCH' => 'Matched',
+  'PARTIAL' => 'Partial match',
+  'MISMATCH' => 'Mismatch',
+  _ => 'Not scanned',
+};
+
+StatusTone _ocrMatchTone(String status) => switch (status) {
+  'MATCH' => StatusTone.success,
+  'PARTIAL' => StatusTone.info,
+  'MISMATCH' => StatusTone.danger,
+  _ => StatusTone.neutral,
+};
+
 String _dateLabel(String raw) {
   final d = DateTime.tryParse(raw);
   if (d == null) return raw.isEmpty ? '\u2014' : raw;
@@ -103,6 +117,7 @@ class _ApplicantDetailScreenState extends State<ApplicantDetailScreen> {
   String? _role;
   String _membershipType = 'ASSOCIATE';
   bool _busy = false;
+  bool _showRawOcr = false;
 
   @override
   void initState() {
@@ -662,6 +677,102 @@ class _ApplicantDetailScreenState extends State<ApplicantDetailScreen> {
     );
   }
 
+  Widget _idOcrSection(Applicant a) {
+    final ocr = a.idOcr;
+    if (ocr == null) return const SizedBox.shrink();
+    final raw = (ocr.rawText ?? '').trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('ID OCR check'),
+        ListGroup(
+          children: [
+            ListRow(
+              child: Wrap(
+                spacing: FinSpace.x8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  const Text('Name verification', style: FinText.body),
+                  StatusPill(
+                    _ocrMatchLabel(ocr.nameMatchStatus),
+                    tone: _ocrMatchTone(ocr.nameMatchStatus),
+                  ),
+                ],
+              ),
+            ),
+            _detailRow(
+              Icons.badge_outlined,
+              'Detected ID',
+              (ocr.detectedIdType == null || ocr.detectedIdType!.trim().isEmpty)
+                  ? 'Unrecognized ID'
+                  : ocr.detectedIdType!,
+            ),
+            _detailRow(
+              Icons.person_search_outlined,
+              'OCR Name',
+              (ocr.extractedName == null || ocr.extractedName!.trim().isEmpty)
+                  ? 'Not extracted'
+                  : ocr.extractedName!,
+            ),
+            _detailRow(
+              Icons.location_on_outlined,
+              'OCR Address',
+              (ocr.extractedAddress == null ||
+                      ocr.extractedAddress!.trim().isEmpty)
+                  ? 'Not extracted'
+                  : ocr.extractedAddress!,
+            ),
+            if (raw.isNotEmpty)
+              ListRow(
+                onTap: () => setState(() => _showRawOcr = !_showRawOcr),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _showRawOcr
+                                ? 'Hide raw OCR text'
+                                : 'Show raw OCR text',
+                            style: FinText.body.copyWith(
+                              color: FinColors.blue,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          _showRawOcr ? Icons.expand_less : Icons.expand_more,
+                          size: 18,
+                          color: FinColors.blue,
+                        ),
+                      ],
+                    ),
+                    if (_showRawOcr) ...[
+                      const SizedBox(height: FinSpace.x8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(FinSpace.x12),
+                        decoration: BoxDecoration(
+                          color: FinColors.skeleton,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: FinColors.border),
+                        ),
+                        child: Text(raw, style: FinText.meta),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _content(Applicant a) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -681,6 +792,7 @@ class _ApplicantDetailScreenState extends State<ApplicantDetailScreen> {
             Expanded(child: _photo('Face photo', a.facePhotoUrl)),
           ],
         ),
+        if (a.idOcr != null) _idOcrSection(a),
         if (a.status == 'REJECTED') ...[
           const SizedBox(height: FinSpace.x16),
           _rejectionNotice(a),

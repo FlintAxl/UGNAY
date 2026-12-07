@@ -41,6 +41,7 @@ async def applicant_detail(user_id: str, admin: dict = Depends(require_role("adm
         "address": u["address"],
         "id_photo_url": signed_url(u.get("id_photo_id")),
         "face_photo_url": signed_url(u.get("face_photo_id")),
+        "id_ocr": u.get("id_ocr"),
         "reviewed_by": str(u["reviewed_by"]) if u.get("reviewed_by") else None,
         "reviewed_at": u.get("reviewed_at"),
         "rejection_reason": u.get("rejection_reason"),

@@ -52,6 +52,7 @@ export const ApplicantsPage: React.FC = () => {
   // Detail Modal State
   const [selectedApplicant, setSelectedApplicant] = useState<ApplicantDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [showRawOcr, setShowRawOcr] = useState(false);
 
   // Approval Modal State
   const [approveOpen, setApproveOpen] = useState(false);
@@ -88,6 +89,7 @@ export const ApplicantsPage: React.FC = () => {
 
   const handleSelectApplicant = async (id: string) => {
     setDetailLoading(true);
+    setShowRawOcr(false);
     setFeedback(null);
     try {
       const detail = await getApplicant(id);
@@ -295,7 +297,10 @@ export const ApplicantsPage: React.FC = () => {
       {/* Applicant Detail Modal */}
       <Modal
         isOpen={!!selectedApplicant || detailLoading}
-        onClose={() => setSelectedApplicant(null)}
+        onClose={() => {
+          setSelectedApplicant(null);
+          setShowRawOcr(false);
+        }}
         title={selectedApplicant ? selectedApplicant.full_name : 'Loading applicant...'}
         maxWidth="2xl"
       >
@@ -408,6 +413,75 @@ export const ApplicantsPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* ID OCR Summary */}
+            {selectedApplicant.id_ocr && (
+              <div className="border border-[#EEF0F3] rounded-2xl p-4 bg-[#F8FAFC] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider">
+                    ID OCR Summary
+                  </h4>
+                  <StatusPill
+                    label={
+                      selectedApplicant.id_ocr.name_match_status === 'MATCH'
+                        ? 'Name Matched'
+                        : selectedApplicant.id_ocr.name_match_status === 'PARTIAL'
+                        ? 'Partial Match'
+                        : selectedApplicant.id_ocr.name_match_status === 'MISMATCH'
+                        ? 'Name Mismatch'
+                        : 'No Text Read'
+                    }
+                    tone={
+                      selectedApplicant.id_ocr.name_match_status === 'MATCH'
+                        ? 'success'
+                        : selectedApplicant.id_ocr.name_match_status === 'PARTIAL'
+                        ? 'info'
+                        : selectedApplicant.id_ocr.name_match_status === 'MISMATCH'
+                        ? 'danger'
+                        : 'neutral'
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-[#6B7280]">Detected ID</span>
+                    <div className="font-semibold text-[#111827] mt-0.5">
+                      {selectedApplicant.id_ocr.detected_id_type || 'Unrecognized ID'}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280]">OCR Extracted Name</span>
+                    <div className="font-semibold text-[#111827] mt-0.5">
+                      {selectedApplicant.id_ocr.extracted_name || 'Not extracted'}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#6B7280]">OCR Extracted Address</span>
+                    <div className="font-medium text-[#111827] mt-0.5">
+                      {selectedApplicant.id_ocr.extracted_address || 'Not extracted'}
+                    </div>
+                  </div>
+                </div>
+
+                {selectedApplicant.id_ocr.raw_text && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRawOcr((prev) => !prev)}
+                      className="text-xs font-semibold text-[#1D4ED8] hover:underline"
+                    >
+                      {showRawOcr ? 'Hide raw OCR text' : 'Show raw OCR text'}
+                    </button>
+                    {showRawOcr && (
+                      <pre className="mt-2 p-3 rounded-xl bg-white border border-[#EEF0F3] text-xs text-[#4B5563] whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+                        {selectedApplicant.id_ocr.raw_text}
+                      </pre>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Actions for Pending */}
             {selectedApplicant.status === 'PENDING' && (

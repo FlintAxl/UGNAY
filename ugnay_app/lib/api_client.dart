@@ -183,8 +183,9 @@ Future<RegistrationResult> registerUser({
   required String password,
   required Uint8List idPhoto,
   required Uint8List facePhoto,
+  String? ocrData,
 }) async {
-  final form = FormData.fromMap({
+  final map = <String, dynamic>{
     'full_name': fullName,
     'email': email,
     'phone': phone,
@@ -192,7 +193,11 @@ Future<RegistrationResult> registerUser({
     'password': password,
     'id_photo': MultipartFile.fromBytes(idPhoto, filename: 'id.jpg'),
     'face_photo': MultipartFile.fromBytes(facePhoto, filename: 'face.jpg'),
-  });
+  };
+  if (ocrData != null && ocrData.trim().isNotEmpty) {
+    map['ocr_data'] = ocrData;
+  }
+  final form = FormData.fromMap(map);
   try {
     final res = await dio.post('/auth/register', data: form);
     final d = res.data as Map;
@@ -285,6 +290,33 @@ Future<CurrentUserProfile> getCurrentUserProfile() async {
 
 // ------------------------------------------------------------------- Admin
 
+class IdOcrSummary {
+  final String? detectedIdType;
+  final String? extractedName;
+  final String? extractedAddress;
+  final String? rawText;
+  final String nameMatchStatus;
+  final double? nameMatchScore;
+
+  const IdOcrSummary({
+    this.detectedIdType,
+    this.extractedName,
+    this.extractedAddress,
+    this.rawText,
+    required this.nameMatchStatus,
+    this.nameMatchScore,
+  });
+
+  factory IdOcrSummary.fromJson(Map<String, dynamic> j) => IdOcrSummary(
+        detectedIdType: j['detected_id_type']?.toString(),
+        extractedName: j['extracted_name']?.toString(),
+        extractedAddress: j['extracted_address']?.toString(),
+        rawText: j['raw_text']?.toString(),
+        nameMatchStatus: (j['name_match_status'] ?? 'UNAVAILABLE').toString(),
+        nameMatchScore: (j['name_match_score'] as num?)?.toDouble(),
+      );
+}
+
 class Applicant {
   final String id;
   final String email;
@@ -298,6 +330,7 @@ class Applicant {
   final String? idPhotoUrl;
   final String? facePhotoUrl;
   final String? rejectionReason;
+  final IdOcrSummary? idOcr;
 
   const Applicant({
     required this.id,
@@ -312,6 +345,7 @@ class Applicant {
     this.idPhotoUrl,
     this.facePhotoUrl,
     this.rejectionReason,
+    this.idOcr,
   });
 
   factory Applicant.fromJson(Map<String, dynamic> j) => Applicant(
@@ -327,6 +361,11 @@ class Applicant {
         idPhotoUrl: j['id_photo_url'] as String?,
         facePhotoUrl: j['face_photo_url'] as String?,
         rejectionReason: j['rejection_reason'] as String?,
+        idOcr: j['id_ocr'] is Map
+            ? IdOcrSummary.fromJson(
+                Map<String, dynamic>.from(j['id_ocr'] as Map),
+              )
+            : null,
       );
 }
 

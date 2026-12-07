@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Optional
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, File, Form, UploadFile
@@ -11,6 +12,7 @@ from ..config import settings
 from ..database import users
 from ..helpers import (api_error, cosine_similarity, get_embedding, log_audit, now,
                        read_image, upload_image)
+from ..id_ocr import parse_and_build_id_ocr
 from ..models import LoginRequest, RefreshRequest, Status
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -29,6 +31,7 @@ async def register(
     password: str = Form(..., min_length=8),
     id_photo: UploadFile = File(...),
     face_photo: UploadFile = File(...),
+    ocr_data: Optional[str] = Form(None),
 ):
     email = email.lower()
     if await users.find_one({"email": email}, {"_id": 1}):
@@ -43,10 +46,13 @@ async def register(
     id_public_id = await upload_image(id_bytes, "ids")
     face_public_id = await upload_image(face_bytes, "faces")
 
+    trimmed_name = full_name.strip()
+    id_ocr = parse_and_build_id_ocr(ocr_data, trimmed_name)
+
     doc = {
         "email": email,
         "password_hash": hash_password(password),
-        "full_name": full_name.strip(),
+        "full_name": trimmed_name,
         "phone": phone.strip(),
         "address": address.strip(),
         "status": Status.PENDING,
@@ -54,6 +60,7 @@ async def register(
         "id_photo_id": id_public_id,
         "face_photo_id": face_public_id,
         "face_embedding": embedding,
+        "id_ocr": id_ocr,
         "reviewed_by": None,
         "reviewed_at": None,
         "rejection_reason": None,
