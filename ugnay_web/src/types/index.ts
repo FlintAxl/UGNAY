@@ -78,27 +78,72 @@ export interface PmesApplicantAccount {
   face_photo_url?: string | null;
 }
 
+export interface PmesBeneficiary {
+  name?: string | null;
+  relationship?: string | null;
+  birth_date?: string | null;
+}
+
+export interface PmesEducationEntry {
+  school?: string | null;
+  year_graduated?: string | null;
+}
+
+export interface PmesEducation {
+  college?: PmesEducationEntry | null;
+  vocational?: PmesEducationEntry | null;
+  secondary?: PmesEducationEntry | null;
+  elementary?: PmesEducationEntry | null;
+}
+
+export interface PmesIds {
+  tin?: string | null;
+  pagibig?: string | null;
+  sss?: string | null;
+  philhealth?: string | null;
+  senior_id?: string | null;
+  national_id?: string | null;
+  other?: string | null;
+}
+
 export interface PmesApplicationDetail {
   id: string;
   user_id?: string;
-  reference_no?: string;
+  reference_no?: string | null;
+  membership_category?: string | null;
   first_name: string;
-  middle_name?: string;
+  middle_name?: string | null;
   last_name: string;
-  email: string;
+  email?: string | null;
   phone: string;
   address: string;
-  birth_date?: string;
-  gender?: string;
-  civil_status?: string;
-  occupation?: string;
-  employer?: string;
-  monthly_income?: string;
+  birth_date?: string | null;
+  birth_place?: string | null;
+  civil_status?: string | null;
+  sex?: string | null;
+  nationality?: string | null;
+  religion?: string | null;
+  weight?: string | null;
+  height?: string | null;
+  occupation?: string | null;
+  mother_name?: string | null;
+  mother_occupation?: string | null;
+  father_name?: string | null;
+  father_occupation?: string | null;
+  spouse_name?: string | null;
+  spouse_occupation?: string | null;
+  beneficiaries?: PmesBeneficiary[];
+  education?: PmesEducation | null;
+  ids?: PmesIds | null;
   schedule_date: string;
+  venue?: string | null;
   status: PmesStatus;
-  signature_url?: string;
-  created_at: string;
-  updated_at: string;
+  signature_name?: string | null;
+  signature_url?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
   rejection_reason?: string | null;
   applicant?: PmesApplicantAccount | null;
 }

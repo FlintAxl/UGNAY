@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { listPmes, getPmes, approvePmes, rejectPmes, parseApiError } from '../../api/client';
-import type { PmesApplicationDetail, PmesApplicationSummary, PmesStatus } from '../../types';
+import type {
+  PmesApplicationDetail,
+  PmesApplicationSummary,
+  PmesEducationEntry,
+  PmesStatus,
+} from '../../types';
 import { StatusPill } from '../../components/common/StatusPill';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -14,7 +19,64 @@ import {
   X,
   AlertCircle,
   FileSignature,
+  Info,
+  ExternalLink,
+  GraduationCap,
 } from 'lucide-react';
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function val(v?: string | null): string {
+  const trimmed = (v ?? '').trim();
+  return trimmed || '—';
+}
+
+function formatDate(raw?: string | null): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '—';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (match) {
+    const monthIdx = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const year = match[1];
+    if (monthIdx >= 0 && monthIdx < 12) {
+      return `${MONTHS_SHORT[monthIdx]} ${day}, ${year}`;
+    }
+  }
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return trimmed;
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+function membershipLabel(v?: string | null): string {
+  if (v === 'ASSOCIATE') return 'Associate member';
+  if (v === 'FULLY_PLEDGED') return 'Fully pledged member';
+  return 'Not set';
+}
+
+function eduValue(entry?: PmesEducationEntry | null): string {
+  return `${val(entry?.school)} (${val(entry?.year_graduated)})`;
+}
+
+const FieldItem: React.FC<{ label: string; value: string; fullWidth?: boolean }> = ({
+  label,
+  value,
+  fullWidth = false,
+}) => (
+  <div className={fullWidth ? 'sm:col-span-2' : ''}>
+    <span className="text-[11px] text-[#6B7280] block">{label}</span>
+    <span className="text-xs sm:text-[13px] font-medium text-[#111827] mt-0.5 block break-words">
+      {value}
+    </span>
+  </div>
+);
+
+const SectionCard: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <div className="rounded-xl border border-[#EEF0F3] bg-white p-4">
+    <h4 className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-3">{title}</h4>
+    {children}
+  </div>
+);
 
 const PMES_FILTERS: { label: string; value: PmesStatus }[] = [
   { label: 'Submitted', value: 'SUBMITTED' },
@@ -23,6 +85,7 @@ const PMES_FILTERS: { label: string; value: PmesStatus }[] = [
 ];
 
 export const PmesPage: React.FC = () => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentStatus = (searchParams.get('status') as PmesStatus) || 'SUBMITTED';
 
@@ -267,145 +330,205 @@ export const PmesPage: React.FC = () => {
             <RefreshCw className="w-6 h-6 animate-spin text-[#1D4ED8]" />
           </div>
         ) : (
-          <div className="space-y-6">
-            {/* Status Header Bar */}
+          <div className="space-y-4">
+            {/* Header Summary */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-[#F8FAFC] rounded-xl border border-[#EEF0F3]">
-              <div>
-                <span className="text-xs text-[#6B7280]">Application Status</span>
-                <div className="mt-1">
-                  <StatusPill
-                    label={selectedApp.status}
-                    tone={
-                      selectedApp.status === 'APPROVED'
-                        ? 'success'
-                        : selectedApp.status === 'REJECTED'
-                        ? 'danger'
-                        : 'info'
-                    }
-                  />
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-[#EEF2FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                  <GraduationCap className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#111827]">
+                    {selectedApp.applicant?.full_name?.trim() ||
+                      `${selectedApp.first_name} ${selectedApp.last_name}`.trim() ||
+                      'PMES applicant'}
+                  </h3>
+                  <p className="text-xs text-[#6B7280]">
+                    {val(selectedApp.reference_no)} &middot; {formatDate(selectedApp.schedule_date)}
+                  </p>
                 </div>
               </div>
 
-              <div>
-                <span className="text-xs text-[#6B7280]">Preferred Schedule</span>
-                <div className="text-sm font-semibold text-[#111827]">
-                  {selectedApp.schedule_date} (Saturday)
-                </div>
-              </div>
-
-              <div>
-                <span className="text-xs text-[#6B7280]">Submitted At</span>
-                <div className="text-xs font-medium text-[#111827]">
-                  {new Date(selectedApp.created_at).toLocaleDateString()}
-                </div>
-              </div>
+              <StatusPill
+                label={selectedApp.status}
+                tone={
+                  selectedApp.status === 'APPROVED'
+                    ? 'success'
+                    : selectedApp.status === 'REJECTED'
+                    ? 'danger'
+                    : 'info'
+                }
+              />
             </div>
 
-            {/* Applicant Personal Info */}
-            <div>
-              <h4 className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-2">
-                Personal Information
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-white p-4 rounded-xl border border-[#EEF0F3]">
-                <div>
-                  <span className="text-[#6B7280]">Full Name:</span>
-                  <div className="font-semibold text-sm text-[#111827] mt-0.5">
-                    {selectedApp.first_name} {selectedApp.middle_name ? `${selectedApp.middle_name} ` : ''}
-                    {selectedApp.last_name}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Email Address:</span>
-                  <div className="font-semibold text-sm text-[#111827] mt-0.5">{selectedApp.email}</div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Phone Number:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.phone}</div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Residential Address:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.address}</div>
-                </div>
+            {/* 1. Application */}
+            <SectionCard title="Application">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FieldItem label="Schedule" value={val(selectedApp.schedule_date)} />
+                <FieldItem label="Submitted" value={formatDate(selectedApp.created_at)} />
+                <FieldItem label="Venue" value={val(selectedApp.venue)} fullWidth />
               </div>
-            </div>
+              {selectedApp.rejection_reason && (
+                <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs">
+                  <span className="font-semibold">Rejection reason:</span>
+                  <p className="mt-1">{selectedApp.rejection_reason}</p>
+                </div>
+              )}
+            </SectionCard>
 
-            {/* Background & Occupation */}
-            <div>
-              <h4 className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-2">
-                Background & Employment
-              </h4>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-white p-4 rounded-xl border border-[#EEF0F3]">
-                <div>
-                  <span className="text-[#6B7280]">Birth Date:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.birth_date || '—'}</div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Gender:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.gender || '—'}</div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Civil Status:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.civil_status || '—'}</div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Occupation:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.occupation || '—'}</div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Employer:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.employer || '—'}</div>
-                </div>
-                <div>
-                  <span className="text-[#6B7280]">Monthly Income:</span>
-                  <div className="font-medium text-sm text-[#111827] mt-0.5">{selectedApp.monthly_income || '—'}</div>
-                </div>
+            {/* 2. Applicant account */}
+            <SectionCard title="Applicant Account">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FieldItem label="Name" value={val(selectedApp.applicant?.full_name)} />
+                <FieldItem label="Email" value={val(selectedApp.applicant?.email)} />
+                <FieldItem label="Phone" value={val(selectedApp.applicant?.phone)} />
+                <FieldItem label="Account status" value={val(selectedApp.applicant?.status)} />
+                <FieldItem label="Role" value={val(selectedApp.applicant?.role)} />
+                <FieldItem
+                  label="Membership"
+                  value={membershipLabel(selectedApp.applicant?.membership_type)}
+                />
               </div>
-            </div>
+              {selectedApp.applicant && (
+                <div className="mt-3 pt-3 border-t border-[#EEF0F3]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const status = selectedApp.applicant?.status || 'PENDING';
+                      setSelectedApp(null);
+                      navigate(`/admin/applicants?status=${status}`);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open applicants queue ({selectedApp.applicant.status})
+                  </button>
+                </div>
+              )}
+            </SectionCard>
 
-            {/* Signature Section */}
-            <div>
-              <h4 className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-2">
-                Drawn Applicant Signature
-              </h4>
-              <div className="h-36 rounded-xl border border-[#EEF0F3] bg-white p-2 flex items-center justify-center">
-                {selectedApp.signature_url ? (
+            {/* 3. Personal na Impormasyon */}
+            <SectionCard title="Personal na Impormasyon">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FieldItem label="Uri ng Miyembro" value={val(selectedApp.membership_category)} />
+                <FieldItem label="Apelyido" value={val(selectedApp.last_name)} />
+                <FieldItem label="Pangalan" value={val(selectedApp.first_name)} />
+                <FieldItem label="Panggitnang Pangalan" value={val(selectedApp.middle_name)} />
+                <FieldItem label="Tirahan" value={val(selectedApp.address)} fullWidth />
+                <FieldItem label="Kapanganakan" value={formatDate(selectedApp.birth_date)} />
+                <FieldItem label="Lugar ng Kapanganakan" value={val(selectedApp.birth_place)} />
+                <FieldItem label="Civil Status" value={val(selectedApp.civil_status)} />
+                <FieldItem label="Kasarian" value={val(selectedApp.sex)} />
+                <FieldItem label="Nasyonalidad" value={val(selectedApp.nationality)} />
+                <FieldItem label="Telepono" value={val(selectedApp.phone)} />
+                <FieldItem label="Relihiyon" value={val(selectedApp.religion)} />
+                <FieldItem label="Timbang" value={val(selectedApp.weight)} />
+                <FieldItem label="Taas" value={val(selectedApp.height)} />
+                <FieldItem label="Trabaho" value={val(selectedApp.occupation)} />
+              </div>
+            </SectionCard>
+
+            {/* 4. Pamilya */}
+            <SectionCard title="Pamilya">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FieldItem label="Ina" value={val(selectedApp.mother_name)} />
+                <FieldItem label="Trabaho ng Ina" value={val(selectedApp.mother_occupation)} />
+                <FieldItem label="Ama" value={val(selectedApp.father_name)} />
+                <FieldItem label="Trabaho ng Ama" value={val(selectedApp.father_occupation)} />
+                <FieldItem label="Asawa" value={val(selectedApp.spouse_name)} />
+                <FieldItem label="Trabaho ng Asawa" value={val(selectedApp.spouse_occupation)} />
+              </div>
+            </SectionCard>
+
+            {/* 5. Mga Benepisyaryo */}
+            <SectionCard title="Mga Benepisyaryo">
+              {!selectedApp.beneficiaries || selectedApp.beneficiaries.length === 0 ? (
+                <p className="text-xs text-[#6B7280]">None listed</p>
+              ) : (
+                <div className="divide-y divide-[#EEF0F3]">
+                  {selectedApp.beneficiaries.map((b, idx) => (
+                    <div key={idx} className={idx > 0 ? 'pt-2.5 mt-2.5' : ''}>
+                      <div className="text-xs sm:text-[13px] font-semibold text-[#111827]">
+                        {val(b.name)}
+                      </div>
+                      <div className="text-xs text-[#6B7280] mt-0.5">
+                        {val(b.relationship)} &middot; {formatDate(b.birth_date)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+
+            {/* 6. Pinag-aralan at Paaralan */}
+            <SectionCard title="Pinag-aralan at Paaralan">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FieldItem label="Kolehiyo" value={eduValue(selectedApp.education?.college)} />
+                <FieldItem label="Bokasyonal" value={eduValue(selectedApp.education?.vocational)} />
+                <FieldItem label="Sekondarya" value={eduValue(selectedApp.education?.secondary)} />
+                <FieldItem label="Elementarya" value={eduValue(selectedApp.education?.elementary)} />
+              </div>
+            </SectionCard>
+
+            {/* 7. Pagkakakilanlan */}
+            <SectionCard title="Pagkakakilanlan">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FieldItem label="TIN" value={val(selectedApp.ids?.tin)} />
+                <FieldItem label="PAG-IBIG #" value={val(selectedApp.ids?.pagibig)} />
+                <FieldItem label="SSS #" value={val(selectedApp.ids?.sss)} />
+                <FieldItem label="PHILHEALTH #" value={val(selectedApp.ids?.philhealth)} />
+                <FieldItem label="SENIOR ID #" value={val(selectedApp.ids?.senior_id)} />
+                <FieldItem label="NATIONAL ID" value={val(selectedApp.ids?.national_id)} />
+                <FieldItem label="IBA PA" value={val(selectedApp.ids?.other)} fullWidth />
+              </div>
+            </SectionCard>
+
+            {/* 8. Pirma */}
+            <SectionCard title="Pirma">
+              <div className="mb-3">
+                <FieldItem label="Pangalan at Pirma" value={val(selectedApp.signature_name)} />
+              </div>
+              {selectedApp.signature_url ? (
+                <div className="h-32 rounded-xl border border-[#EEF0F3] bg-[#F8FAFC] p-2 flex items-center justify-center">
                   <img
                     src={selectedApp.signature_url}
                     alt="Applicant Signature"
                     className="h-full object-contain"
                   />
-                ) : (
-                  <span className="text-xs text-[#9CA3AF]">Legacy submission with no digital signature</span>
-                )}
-              </div>
-            </div>
-
-            {selectedApp.rejection_reason && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs">
-                <span className="font-semibold">Rejection Reason:</span>
-                <p className="mt-1">{selectedApp.rejection_reason}</p>
-              </div>
-            )}
+                </div>
+              ) : (
+                <p className="text-xs text-[#6B7280]">No signature on file.</p>
+              )}
+            </SectionCard>
 
             {/* Actions for SUBMITTED */}
             {selectedApp.status === 'SUBMITTED' && (
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-[#EEF0F3]">
-                <button
-                  type="button"
-                  onClick={() => setRejectOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-colors"
-                >
-                  <XCircle className="w-4 h-4" /> Decline Application
-                </button>
-                <button
-                  type="button"
-                  onClick={handleApprove}
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold shadow-xs transition-colors"
-                >
-                  {actionLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  Approve Application
-                </button>
+              <div className="space-y-3 pt-2 border-t border-[#EEF0F3]">
+                <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#EEF2FF] text-xs text-[#1E40AF]">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#1D4ED8]" />
+                  <span>
+                    Approving PMES does not activate the account. Approve the applicant account separately.
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setRejectOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-colors"
+                  >
+                    <XCircle className="w-4 h-4" /> Decline Application
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApprove}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold shadow-xs transition-colors"
+                  >
+                    {actionLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                    Approve Application
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   listSeminars,
   listPreferences,
@@ -30,6 +30,43 @@ import {
   ChevronRight,
   Eye,
 } from 'lucide-react';
+
+const MANILA_DATE_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const SATURDAY_LABEL_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+function formatIsoUtcLabel(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  return SATURDAY_LABEL_FORMAT.format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+function getUpcomingSaturdays(count = 26): { value: string; label: string }[] {
+  const todayIso = MANILA_DATE_FORMAT.format(new Date());
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const base = new Date(Date.UTC(y, m - 1, d));
+  const daysAhead = (6 - base.getUTCDay() + 7) % 7;
+
+  const out: { value: string; label: string }[] = [];
+  for (let i = 0; i < count; i++) {
+    const dt = new Date(base.getTime());
+    dt.setUTCDate(base.getUTCDate() + daysAhead + i * 7);
+    const value = dt.toISOString().slice(0, 10);
+    out.push({ value, label: SATURDAY_LABEL_FORMAT.format(dt) });
+  }
+  return out;
+}
 
 export const SeminarsPage: React.FC = () => {
   const [seminars, setSeminars] = useState<PmesSeminarSummary[]>([]);
@@ -81,6 +118,36 @@ export const SeminarsPage: React.FC = () => {
   const bestPreference =
     preferences.find((p) => p.is_most_preferred && !p.is_past) ||
     preferences.find((p) => !p.is_past);
+
+  const saturdayOptions = useMemo(() => {
+    const prefByDate = new Map(preferences.map((p) => [p.date, p]));
+    const baseList = getUpcomingSaturdays(26);
+    const seen = new Set(baseList.map((o) => o.value));
+
+    if (targetDate && !seen.has(targetDate)) {
+      const pref = prefByDate.get(targetDate);
+      baseList.push({
+        value: targetDate,
+        label: pref?.label || formatIsoUtcLabel(targetDate),
+      });
+      baseList.sort((a, b) => a.value.localeCompare(b.value));
+    }
+
+    return baseList.map((opt) => {
+      const pref = prefByDate.get(opt.value);
+      let hint = '';
+      if (pref && pref.count > 0) {
+        const countText = `${pref.count} applicant${pref.count === 1 ? '' : 's'}`;
+        hint = pref.is_most_preferred && !pref.is_past
+          ? ` (Most preferred • ${countText})`
+          : ` (${countText})`;
+      }
+      return {
+        value: opt.value,
+        displayLabel: `${opt.label}${hint}`,
+      };
+    });
+  }, [preferences, targetDate]);
 
   const handleOpenAttendance = async (seminarId: string) => {
     setAttendanceLoading(true);
@@ -411,13 +478,24 @@ export const SeminarsPage: React.FC = () => {
             <label className="block text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-1.5">
               Select Saturday Date *
             </label>
-            <input
-              type="date"
+            <select
               required
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}
               className="w-full rounded-xl border border-[#EEF0F3] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none"
-            />
+            >
+              <option value="" disabled>
+                Select an upcoming Saturday...
+              </option>
+              {saturdayOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.displayLabel}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-[11px] text-[#6B7280]">
+              Only upcoming Saturdays (Asia/Manila) are shown.
+            </p>
           </div>
 
           <div>
@@ -443,8 +521,8 @@ export const SeminarsPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              disabled={actionLoading}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold shadow-xs"
+              disabled={actionLoading || !targetDate}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50 text-white text-xs font-semibold shadow-xs"
             >
               {actionLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CalendarPlus className="w-3.5 h-3.5" />}
               Confirm Schedule
