@@ -6,10 +6,13 @@ import '../notifications_api.dart';
 import '../storage.dart';
 import '../ui/widgets.dart';
 import '../widgets/app_footer.dart';
+import '../widgets/member_seminar_notice.dart';
+import '../widgets/spotlight_walkthrough.dart';
 import 'about_coop_screen.dart';
 import 'announcement_detail_screen.dart';
 import 'announcements_screen.dart';
 import 'bidding_history_screen.dart';
+import 'home_screen.dart' show roleHasDashboard;
 import 'login_screen.dart';
 import 'membership_screen.dart';
 import 'notifications_screen.dart';
@@ -58,6 +61,15 @@ class _LandingScreenState extends State<LandingScreen> {
   List<Announcement> _announcements = [];
   bool _announcementsLoading = true;
   String? _announcementsError;
+  bool _walkthroughActive = false;
+  bool _checkedFirstLaunchTour = false;
+
+  final _shareCapitalKey = GlobalKey();
+  final _quickActionsKey = GlobalKey();
+  final _announcementsKey = GlobalKey();
+  final _servicesKey = GlobalKey();
+  final _notificationsKey = GlobalKey();
+  final _footerKey = GlobalKey();
 
   bool get _loggedIn => _role != null;
 
@@ -106,6 +118,16 @@ class _LandingScreenState extends State<LandingScreen> {
         _loadContributionSummary(),
         _loadUnreadNotifications(),
       ]);
+    }
+    if (!mounted) return;
+    if (!_checkedFirstLaunchTour) {
+      _checkedFirstLaunchTour = true;
+      final seen = await TokenStorage.hasSeenLandingWalkthrough();
+      if (!seen && mounted) {
+        Future<void>.delayed(const Duration(milliseconds: 450), () {
+          if (mounted) _startWalkthrough();
+        });
+      }
     }
   }
 
@@ -251,6 +273,82 @@ class _LandingScreenState extends State<LandingScreen> {
     ).then((_) => _loadSession());
   }
 
+  List<WalkthroughStep> _buildWalkthroughSteps() {
+    final loggedIn = _loggedIn;
+    final hasDashboard = loggedIn && roleHasDashboard(_role);
+    return [
+      WalkthroughStep(
+        targetKey: _shareCapitalKey,
+        icon: Icons.pie_chart_outline,
+        borderRadius: 16,
+        title: loggedIn ? 'Your Share Capital' : 'Share Capital Overview',
+        description: loggedIn
+            ? 'Track your total Share Capital and weekly contribution status here. Tap this section anytime to view your full breakdown and receipts.'
+            : 'Once you become an approved member, your Share Capital balance and weekly contribution status appear right here.',
+      ),
+      WalkthroughStep(
+        targetKey: _quickActionsKey,
+        icon: Icons.bolt_rounded,
+        borderRadius: 16,
+        title: 'Quick Actions',
+        description:
+            'Jump straight to PMES membership guides, browse cooperative Rental Items, view Ginger Bidding rounds, or check upcoming Seminar dates.',
+      ),
+      WalkthroughStep(
+        targetKey: _announcementsKey,
+        icon: Icons.campaign_outlined,
+        borderRadius: 20,
+        title: 'Cooperative Announcements',
+        description:
+            'Stay updated with the latest news, advisories, and community notices from PRIC MPC. Tap "See all" to browse past announcements.',
+      ),
+      WalkthroughStep(
+        targetKey: _servicesKey,
+        icon: Icons.grid_view_rounded,
+        borderRadius: 20,
+        title: 'Member & Co-op Services',
+        description: loggedIn
+            ? 'Open your Share Capital breakdown, download official Payment History receipts, view your Membership details, or read About PRIC.'
+            : 'Log in to access your Share Capital, Payment History receipts, and Membership card — or tap About PRIC right away to learn about the co-op.',
+      ),
+      WalkthroughStep(
+        targetKey: _notificationsKey,
+        icon: Icons.notifications_active_outlined,
+        borderRadius: 14,
+        title: 'Payment Alerts & Inbox',
+        description: loggedIn
+            ? 'Get instant alerts whenever a weekly contribution receipt is recorded or updated. Tap the bell to view your notifications.'
+            : 'After logging in, your notification bell tracks recorded payments, receipt updates, and unread cooperative alerts.',
+      ),
+      WalkthroughStep(
+        targetKey: _footerKey,
+        icon: Icons.explore_outlined,
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        title: loggedIn ? 'Navigate Your Account' : 'Get Started Below',
+        description: hasDashboard
+            ? 'Switch between Home, your role Dashboard, or Account settings here. You can always tap the ? button at the top to replay this guide.'
+            : loggedIn
+                ? 'Switch between Home and your Account settings here. You can always tap the ? button at the top to replay this guide.'
+                : 'Ready to join? Tap Register to sign up with ID scan, Log in if you already have an account, or PMES to submit/check your seminar application. Tap the ? icon anytime to replay this guide.',
+      ),
+    ];
+  }
+
+  Future<void> _startWalkthrough() async {
+    if (_walkthroughActive || !mounted) return;
+    _walkthroughActive = true;
+    try {
+      await showSpotlightWalkthrough(
+        context: context,
+        steps: _buildWalkthroughSteps(),
+      );
+    } finally {
+      await TokenStorage.markLandingWalkthroughSeen();
+      _walkthroughActive = false;
+    }
+  }
+
   void _comingSoon() {
     if (!_loggedIn) return _goLogin();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -277,7 +375,14 @@ class _LandingScreenState extends State<LandingScreen> {
               _header(),
               const SizedBox(height: 20),
               _balanceCard(),
-              const SizedBox(height: 20),
+              if (_loggedIn &&
+                  _role == 'member' &&
+                  _membershipType == 'ASSOCIATE') ...[
+                const SizedBox(height: 16),
+                const MemberSeminarNotice(),
+                const SizedBox(height: 4),
+              ] else
+                const SizedBox(height: 20),
               _announcementsCard(),
               const SizedBox(height: 20),
               _servicesCard(),
@@ -285,7 +390,10 @@ class _LandingScreenState extends State<LandingScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: const AppFooter(current: AppFooterTab.home),
+      bottomNavigationBar: KeyedSubtree(
+        key: _footerKey,
+        child: const AppFooter(current: AppFooterTab.home),
+      ),
     );
   }
 
@@ -325,6 +433,33 @@ class _LandingScreenState extends State<LandingScreen> {
           ),
         ),
         Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: _border),
+          ),
+          child: Tooltip(
+            message: 'App guide',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: _startWalkthrough,
+              child: const SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: Icon(
+                    Icons.help_outline_rounded,
+                    size: 22,
+                    color: _ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Material(
+          key: _notificationsKey,
           color: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -411,41 +546,45 @@ class _LandingScreenState extends State<LandingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            onTap: _openShareCapital,
-            borderRadius: BorderRadius.circular(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.pie_chart_outline, size: 18, color: Colors.white70),
-                    SizedBox(width: 8),
-                    Text('Your Share Capital', style: TextStyle(fontSize: 13, color: Colors.white70)),
-                    Spacer(),
-                    Icon(Icons.chevron_right, size: 18, color: Colors.white70),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  displayAmount,
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                    letterSpacing: -0.5,
+          KeyedSubtree(
+            key: _shareCapitalKey,
+            child: InkWell(
+              onTap: _openShareCapital,
+              borderRadius: BorderRadius.circular(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.pie_chart_outline, size: 18, color: Colors.white70),
+                      SizedBox(width: 8),
+                      Text('Your Share Capital', style: TextStyle(fontSize: 13, color: Colors.white70)),
+                      Spacer(),
+                      Icon(Icons.chevron_right, size: 18, color: Colors.white70),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  helperText,
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  Text(
+                    displayAmount,
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    helperText,
+                    style: const TextStyle(fontSize: 11, color: Colors.white70),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 18),
           Row(
+            key: _quickActionsKey,
             children: [
               for (final (icon, label) in _quickActions)
                 Expanded(
@@ -498,6 +637,7 @@ class _LandingScreenState extends State<LandingScreen> {
 
   Widget _announcementsCard() {
     return Container(
+      key: _announcementsKey,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -691,6 +831,7 @@ class _LandingScreenState extends State<LandingScreen> {
 
   Widget _servicesCard() {
     return Container(
+      key: _servicesKey,
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
       decoration: BoxDecoration(
         color: Colors.white,

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../storage.dart';
 import '../screens/home_screen.dart'
-    show logout, membershipTypeLabel, screenForRole;
+    show logout, membershipTypeLabel, roleHasDashboard, screenForRole;
 import '../screens/landing_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/pmes_login_screen.dart';
@@ -31,6 +31,7 @@ class _AppFooterState extends State<AppFooter> {
   bool _loaded = false;
 
   bool get _loggedIn => _role != null;
+  bool get _hasDashboard => _loggedIn && roleHasDashboard(_role);
 
   @override
   void initState() {
@@ -63,6 +64,7 @@ class _AppFooterState extends State<AppFooter> {
 
   void _goDashboard() {
     if (!_loggedIn) return _goLogin();
+    if (!_hasDashboard) return _goHome();
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
@@ -177,10 +179,15 @@ class _AppFooterState extends State<AppFooter> {
   Widget build(BuildContext context) {
     if (!_loaded) return const SizedBox.shrink();
     final tabs = _loggedIn
-        ? const [
-            (AppFooterTab.home, Icons.home_outlined, 'Home'),
-            (AppFooterTab.dashboard, Icons.dashboard_outlined, 'Dashboard'),
-            (AppFooterTab.account, Icons.person_outline, 'Account'),
+        ? [
+            const (AppFooterTab.home, Icons.home_outlined, 'Home'),
+            if (_hasDashboard)
+              const (
+                AppFooterTab.dashboard,
+                Icons.dashboard_outlined,
+                'Dashboard',
+              ),
+            const (AppFooterTab.account, Icons.person_outline, 'Account'),
           ]
         : const [
             (AppFooterTab.home, Icons.home_outlined, 'Home'),

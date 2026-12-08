@@ -19,6 +19,7 @@ class AuthSession {
 /// Keeps JWTs in the platform's secure storage (Keystore on Android).
 class TokenStorage {
   static const _storage = FlutterSecureStorage();
+  static const _walkthroughSeenKey = 'landing_walkthrough_seen';
 
   static Future<void> save(AuthSession s) async {
     await _storage.write(key: 'access_token', value: s.accessToken);
@@ -41,5 +42,19 @@ class TokenStorage {
   static Future<void> saveAccessToken(String token) =>
       _storage.write(key: 'access_token', value: token);
 
-  static Future<void> clear() => _storage.deleteAll();
+  static Future<bool> hasSeenLandingWalkthrough() async =>
+      (await _storage.read(key: _walkthroughSeenKey)) == '1';
+
+  static Future<void> markLandingWalkthroughSeen() =>
+      _storage.write(key: _walkthroughSeenKey, value: '1');
+
+  static Future<void> clear() async {
+    await Future.wait([
+      _storage.delete(key: 'access_token'),
+      _storage.delete(key: 'refresh_token'),
+      _storage.delete(key: 'role'),
+      _storage.delete(key: 'full_name'),
+      _storage.delete(key: 'membership_type'),
+    ]);
+  }
 }
