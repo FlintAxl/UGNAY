@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -28,9 +29,15 @@ class PushNotificationService {
   static final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
   static bool _firebaseReady = false;
+  static Future<void>? _initFuture;
   static GlobalKey<NavigatorState>? _navigatorKey;
 
-  static Future<void> init(GlobalKey<NavigatorState> navigatorKey) async {
+  static Future<void> init(GlobalKey<NavigatorState> navigatorKey) {
+    _navigatorKey = navigatorKey;
+    return _initFuture ??= _doInit(navigatorKey);
+  }
+
+  static Future<void> _doInit(GlobalKey<NavigatorState> navigatorKey) async {
     _navigatorKey = navigatorKey;
 
     try {
@@ -111,7 +118,7 @@ class PushNotificationService {
       } catch (_) {}
     });
 
-    await syncDeviceToken();
+    unawaited(syncDeviceToken());
   }
 
   static Future<void> _showForegroundNotification(RemoteMessage message) async {
@@ -142,6 +149,9 @@ class PushNotificationService {
   }
 
   static Future<void> syncDeviceToken() async {
+    if (!_firebaseReady && _initFuture != null) {
+      await _initFuture;
+    }
     if (!_firebaseReady) return;
     final access = await TokenStorage.accessToken();
     if (access == null) return;
@@ -154,6 +164,9 @@ class PushNotificationService {
   }
 
   static Future<void> unregisterDeviceToken() async {
+    if (!_firebaseReady && _initFuture != null) {
+      await _initFuture;
+    }
     if (!_firebaseReady) return;
     try {
       final token = await FirebaseMessaging.instance.getToken();

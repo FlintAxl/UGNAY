@@ -97,10 +97,16 @@ class _LandingScreenState extends State<LandingScreen> {
   }
 
   Future<void> _loadSession() async {
-    final token = await TokenStorage.accessToken();
-    final role = await TokenStorage.role();
-    final name = await TokenStorage.fullName();
-    final membership = await TokenStorage.membershipType();
+    final values = await Future.wait([
+      TokenStorage.accessToken(),
+      TokenStorage.role(),
+      TokenStorage.fullName(),
+      TokenStorage.membershipType(),
+    ]);
+    final token = values[0];
+    final role = values[1];
+    final name = values[2];
+    final membership = values[3];
     if (!mounted) return;
     final isLoggedIn = token != null && role != null;
     setState(() {

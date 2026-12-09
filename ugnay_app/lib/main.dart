@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api_client.dart';
 import 'push_notifications.dart';
 import 'screens/landing_screen.dart';
+import 'screens/splash_screen.dart';
 import 'ui/tokens.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -17,8 +20,8 @@ Future<void> main() async {
       (route) => false,
     );
   };
-  await PushNotificationService.init(navigatorKey);
   runApp(const UgnayApp());
+  unawaited(PushNotificationService.init(navigatorKey));
 }
 
 class UgnayApp extends StatelessWidget {
@@ -94,7 +97,7 @@ class UgnayApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const LandingScreen(),
+      home: const SplashScreen(),
     );
   }
 }
