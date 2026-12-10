@@ -5,6 +5,7 @@ from insightface.app import FaceAnalysis
 
 MIN_FACE_SIZE = 80      # pixels (width and height of the face box)
 MIN_DET_SCORE = 0.6     # detector confidence
+MAX_IMAGE_DIM = 1024    # cap large phone photos to keep peak RAM low
 
 _app = None
 
@@ -33,6 +34,11 @@ def get_embedding(image_bytes: bytes) -> list[float]:
     img = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise FaceError("INVALID_IMAGE", "Could not read the image.")
+
+    h, w = img.shape[:2]
+    if max(h, w) > MAX_IMAGE_DIM:
+        scale = MAX_IMAGE_DIM / max(h, w)
+        img = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
 
     faces = _get_app().get(img)
     if len(faces) == 0:
