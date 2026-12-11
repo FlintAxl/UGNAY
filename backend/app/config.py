@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     FACEBOOK_POST_TIMEOUT_SECONDS: float = 10.0
 
     FIREBASE_SERVICE_ACCOUNT_PATH: str = ""
+    FIREBASE_SERVICE_ACCOUNT_JSON: str = ""
+    CORS_ORIGINS: str = "*"
 
 
 settings = Settings()

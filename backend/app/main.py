@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .config import settings
 from .database import init_indexes
 from .routers import admin as admin_router
 from .routers import announcements as announcements_router
@@ -23,8 +24,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Ugnay API", lifespan=lifespan)
 
-# Open CORS for development (needed later for Flutter web). Restrict before deploying.
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
+raw_cors = (settings.CORS_ORIGINS or "").strip()
+cors_origins = ["*"] if raw_cors in ("", "*") else [o.strip() for o in raw_cors.split(",") if o.strip()]
+
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["*"],
                    allow_headers=["*"])
 
 app.include_router(auth_router.router, prefix="/api/v1")

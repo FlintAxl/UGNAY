@@ -61,7 +61,7 @@ async def get_embedding(image_bytes: bytes) -> list[float]:
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             r = await client.post(
-                f"{settings.FACE_SERVICE_URL}/face/embed",
+                f"{settings.FACE_SERVICE_URL.rstrip('/')}/face/embed",
                 files={"image": ("face.jpg", image_bytes, "image/jpeg")},
             )
     except httpx.HTTPError:

@@ -4,9 +4,10 @@ Notification storage and optional Firebase Cloud Messaging (FCM) push delivery.
 Always persists an in-app notification in MongoDB. When FIREBASE_SERVICE_ACCOUNT_PATH
 points to a valid service account JSON, also dispatches an Android/FCM push notification.
 """
+import json
+import logging
 from pathlib import Path
 from typing import Optional
-import logging
 
 from bson import ObjectId
 from starlette.concurrency import run_in_threadpool
@@ -48,20 +49,29 @@ def build_contribution_voided_message(
 
 
 def _ensure_firebase_app() -> bool:
+    raw_json = (settings.FIREBASE_SERVICE_ACCOUNT_JSON or "").strip()
     path_str = (settings.FIREBASE_SERVICE_ACCOUNT_PATH or "").strip()
-    if not path_str:
-        return False
-    cert_path = Path(path_str)
-    if not cert_path.is_file():
-        logger.warning("Firebase service account file not found: %s", cert_path)
-        return False
 
     try:
         import firebase_admin
         from firebase_admin import credentials
 
-        if not firebase_admin._apps:
-            firebase_admin.initialize_app(credentials.Certificate(str(cert_path)))
+        if firebase_admin._apps:
+            return True
+
+        if raw_json:
+            info = json.loads(raw_json)
+            firebase_admin.initialize_app(credentials.Certificate(info))
+            return True
+
+        if not path_str:
+            return False
+        cert_path = Path(path_str)
+        if not cert_path.is_file():
+            logger.warning("Firebase service account file not found: %s", cert_path)
+            return False
+
+        firebase_admin.initialize_app(credentials.Certificate(str(cert_path)))
         return True
     except Exception:
         logger.warning("Failed to initialize Firebase Admin SDK", exc_info=True)
